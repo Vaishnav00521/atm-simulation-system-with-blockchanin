@@ -1,36 +1,17 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShieldCheck, AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { useAuth } from '../auth/context';
 
 /**
- * AntiPhishingBanner — Always shows the user's secret phrase so they
- * can immediately spot a fake/cloned website (which won't know the phrase).
- *
- * If no phrase is set, shows a subtle prompt to configure one.
+ * The user's security phrase, shown here and on the sign-in screen before the password,
+ * so that a copied website (which does not know it) can be told apart.
  */
 const AntiPhishingBanner = () => {
   const [visible, setVisible] = useState(true);
-  const phrase = localStorage.getItem('anti_phishing_phrase');
+  const phrase = useAuth().user?.antiPhishingPhrase;
 
-  if (!phrase) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, height: 0 }}
-        animate={{ opacity: 1, height: 'auto' }}
-        className="mx-4 mb-3"
-      >
-        <div className="bg-amber-500/5 border border-amber-500/15 rounded-xl px-3 py-2 flex items-center gap-2">
-          <AlertTriangle size={12} className="text-amber-500 shrink-0" />
-          <p className="text-[10px] text-amber-400/80 font-medium">
-            No anti-phishing phrase set.{' '}
-            <a href="/settings" className="underline hover:text-amber-300 transition-colors">
-              Configure in Settings.
-            </a>
-          </p>
-        </div>
-      </motion.div>
-    );
-  }
+  if (!phrase) return null;
 
   return (
     <motion.div

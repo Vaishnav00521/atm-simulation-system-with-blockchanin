@@ -1,14 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
+import DemoBadge from '../components/DemoBadge';
 import { ArrowRightLeft, Cpu, Activity, ShieldCheck, ChevronRight, CheckCircle2 } from 'lucide-react';
 
 const CrossChainBridge = () => {
-  const [sourceChain, setSourceChain] = useState('Ethereum');
-  const [targetChain, setTargetChain] = useState('Polygon');
-  const [amount, setAmount] = useState('');
-
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-[1200px] mx-auto p-4 sm:p-6 lg:p-8 space-y-8">
+      <DemoBadge>The bridge is a mock-up: it moves nothing.</DemoBadge>
       <div className="bg-zinc-950 border border-emerald-500/20 p-8 rounded-3xl shadow-[0_0_50px_rgba(16,185,129,0.05)] relative overflow-hidden">
         {/* Background glow */}
         <div className="absolute top-[-20%] right-[-10%] w-96 h-96 bg-emerald-500/10 rounded-full blur-[100px] pointer-events-none" />

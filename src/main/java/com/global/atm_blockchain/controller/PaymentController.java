@@ -1,0 +1,83 @@
+package com.global.atm_blockchain.controller;
+
+import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.common.ClientIpResolver;
+import com.global.atm_blockchain.dto.PaymentRequest;
+import com.global.atm_blockchain.dto.TransferRequest;
+import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.payment.PaymentCommand;
+import com.global.atm_blockchain.payment.PaymentResult;
+import com.global.atm_blockchain.payment.PaymentService;
+import com.global.atm_blockchain.payment.PaymentType;
+import com.global.atm_blockchain.payment.TransactionView;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.security.Principal;
+import java.util.regex.Pattern;
+
+/**
+ * Moving money. Every request needs an Idempotency-Key header (a new random value per
+ * intended payment): sending the same request again returns the first result.
+ */
+@RestController
+@RequestMapping("/api/payments")
+public class PaymentController {
+
+    public static final String KEY_HEADER = "Idempotency-Key";
+    public static final String REPLAYED_HEADER = "Idempotent-Replayed";
+    private static final Pattern VALID_KEY = Pattern.compile("[A-Za-z0-9._:-]{1,100}");
+
+    private final PaymentService payments;
+    private final ClientIpResolver clientIpResolver;
+
+    public PaymentController(PaymentService payments, ClientIpResolver clientIpResolver) {
+        this.payments = payments;
+        this.clientIpResolver = clientIpResolver;
+    }
+
+    @PostMapping("/deposit")
+    public ResponseEntity<TransactionView> deposit(Principal principal, HttpServletRequest http,
+                                                   @RequestHeader(value = KEY_HEADER, required = false) String key,
+                                                   @Valid @RequestBody PaymentRequest request) {
+        return pay(principal, http, key, PaymentType.DEPOSIT, request.currency(), request.amount(), null);
+    }
+
+    @PostMapping("/withdraw")
+    public ResponseEntity<TransactionView> withdraw(Principal principal, HttpServletRequest http,
+                                                    @RequestHeader(value = KEY_HEADER, required = false) String key,
+                                                    @Valid @RequestBody PaymentRequest request) {
+        return pay(principal, http, key, PaymentType.WITHDRAW, request.currency(), request.amount(), null);
+    }
+
+    /** Moves money to another user of this application; nothing goes on-chain. */
+    @PostMapping("/transfer")
+    public ResponseEntity<TransactionView> transfer(Principal principal, HttpServletRequest http,
+                                                    @RequestHeader(value = KEY_HEADER, required = false) String key,
+                                                    @Valid @RequestBody TransferRequest request) {
+        return pay(principal, http, key, PaymentType.TRANSFER, request.currency(), request.amount(),
+                request.recipient());
+    }
+
+    static void requireKey(String key) {
+        if (key == null || !VALID_KEY.matcher(key).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, KEY_HEADER
+                    + " header is required: 1 to 100 letters, digits, '.', '_', ':' or '-'");
+        }
+    }
+
+    private ResponseEntity<TransactionView> pay(Principal principal, HttpServletRequest http, String key,
+                                                PaymentType type, String currency, BigDecimal amount,
+                                                String recipient) {
+        requireKey(key);
+        PaymentResult result = payments.execute(new PaymentCommand(principal.getName(), type,
+                CurrencyCode.valueOf(currency), amount, recipient, key, clientIpResolver.resolve(http)));
+        return ResponseEntity.ok()
+                .header(REPLAYED_HEADER, String.valueOf(result.replayed()))
+                .body(result.transaction());
+    }
+}

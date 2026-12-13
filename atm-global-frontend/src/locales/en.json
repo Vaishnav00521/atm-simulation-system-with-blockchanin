@@ -1,49 +1,45 @@
 {
-  "common": { "save": "Save", "cancel": "Cancel", "logout": "Terminate Session", "loading": "Loading..." },
-  "sidebar": {
-    "terminal": "Trading Terminal",
-    "vault": "Web3 Vault",
-    "nodes": "Node Status",
+  "nav": {
+    "dashboard": "Dashboard",
+    "wallet": "Wallet",
+    "network": "Network",
     "contracts": "Smart Contracts",
-    "activity": "Account Activity"
+    "schedules": "Scheduled Payments",
+    "activity": "Account Activity",
+    "settings": "Settings",
+    "signOut": "Sign out",
+    "menu": "Main Menu",
+    "language": "Language"
   },
-  "login": {
-    "title": "Access Terminal",
-    "subtitle": "Institutional-grade secure authentication",
-    "username": "Profile ID",
-    "password": "Access Key",
-    "submit": "Authenticate",
-    "passkey": "Login with Passkey"
+  "assistant": {
+    "open": "Ask Lisa",
+    "role": "Banking assistant",
+    "welcome": "Hello, I am Lisa. Ask about your balance or transactions, or ask me to prepare a payment. You confirm every payment before it happens.",
+    "placeholder": "Type a message…",
+    "send": "Send",
+    "close": "Close",
+    "voice": "Voice input",
+    "stopVoice": "Stop listening",
+    "thinking": "Thinking…",
+    "askBalance": "My balance",
+    "askHistory": "My transactions",
+    "askWithdraw": "Withdraw 20 USD"
   },
-  "dashboard": {
-    "title": "Global Trading Terminal",
-    "fiatBalance": "Fiat Reserves",
-    "cryptoBalance": "Crypto Holdings",
-    "sync": "Sync Ledger",
-    "export": "Export Report"
+  "confirm": {
+    "title": "Confirm payment",
+    "action": "Action",
+    "amount": "Amount",
+    "to": "To",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "done": "Done. Reference {{reference}}.",
+    "cancelled": "Cancelled. Nothing was moved.",
+    "deposit": "Deposit",
+    "withdraw": "Withdraw",
+    "transfer": "Transfer"
   },
-  "wallet": {
-    "title": "Institutional Web3 Vault",
-    "swap": "Quantum Swap",
-    "bridge": "Cross-Chain Bridge",
-    "comingSoon": "Coming Soon"
-  },
-  "settings": {
-    "title": "System Settings",
-    "profile": "Profile",
-    "security": "Security & MFA",
-    "notifications": "Notifications",
-    "antiPhishing": "Anti-Phishing Phrase",
-    "antiPhishingDesc": "Set a secret word shown on every page. If it's missing, you're on a fake site.",
-    "phrasePlaceholder": "e.g. PurpleDragon2026",
-    "phraseSaved": "Phrase saved and active.",
-    "phraseFailed": "Failed to save. Try again."
-  },
-  "activity": {
-    "title": "Account Activity",
-    "total": "events recorded",
-    "refresh": "Refresh",
-    "search": "Search events, details, IP...",
-    "all": "All"
+  "businessApp": {
+    "title": "For businesses: get paid on time",
+    "note": "Opens a separate app with its own sign-in."
   }
 }

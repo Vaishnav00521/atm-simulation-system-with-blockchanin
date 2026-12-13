@@ -1,25 +1,22 @@
 package com.global.atm_blockchain.config;
 
-import com.global.atm_blockchain.security.DistributedRateLimiter;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.global.atm_blockchain.auth.RateLimitInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/**
- * Registers the DistributedRateLimiter interceptor across ALL endpoints.
- * The interceptor applies before any controller code executes.
- */
+/** Applies the rate limit to every route, before any controller code runs. */
 @Configuration
 public class WebMvcSecurityConfig implements WebMvcConfigurer {
 
-    @Autowired
-    private DistributedRateLimiter distributedRateLimiter;
+    private final RateLimitInterceptor rateLimit;
+
+    public WebMvcSecurityConfig(RateLimitInterceptor rateLimit) {
+        this.rateLimit = rateLimit;
+    }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(distributedRateLimiter)
-                .addPathPatterns("/**") // Apply to every route
-                .excludePathPatterns("/ws-fintech/**"); // Exclude WebSocket handshake
+        registry.addInterceptor(rateLimit).addPathPatterns("/**");
     }
 }

@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ClipboardList, Search, Filter, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, LogIn, LogOut, Banknote, ShieldAlert,
   Shield, Info, RefreshCw
 } from 'lucide-react';
-import api from '../api/axiosClient';
+import { useActivity } from '../api/queries';
 
 // ── Color coding per event action ─────────────────────────────────────────
 const ACTION_META = {
@@ -14,7 +14,7 @@ const ACTION_META = {
   REGISTER:          { color: 'text-blue-400',    bg: 'bg-blue-500/10',    border: 'border-blue-500/20',    icon: CheckCircle2 },
   DEPOSIT:           { color: 'text-teal-400',    bg: 'bg-teal-500/10',    border: 'border-teal-500/20',    icon: Banknote },
   WITHDRAW:          { color: 'text-amber-400',   bg: 'bg-amber-500/10',   border: 'border-amber-500/20',   icon: Banknote },
-  ETH_TRANSFER:      { color: 'text-purple-400',  bg: 'bg-purple-500/10',  border: 'border-purple-500/20',  icon: Banknote },
+  TRANSFER:          { color: 'text-purple-400',  bg: 'bg-purple-500/10',  border: 'border-purple-500/20',  icon: Banknote },
   LOGIN_FAILED:      { color: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/20',     icon: XCircle },
   RATE_LIMIT_BREACH: { color: 'text-red-400',     bg: 'bg-red-500/10',     border: 'border-red-500/20',     icon: ShieldAlert },
   ANTI_PHISHING_SET: { color: 'text-indigo-400',  bg: 'bg-indigo-500/10',  border: 'border-indigo-500/20',  icon: Shield },
@@ -34,34 +34,15 @@ const formatTimestamp = (ts) => {
 const PAGE_SIZE = 15;
 
 const AccountActivity = () => {
-  const [events, setEvents] = useState([]);
-  const [totalPages, setTotalPages] = useState(0);
-  const [totalEvents, setTotalEvents] = useState(0);
   const [currentPage, setCurrentPage] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterAction, setFilterAction] = useState('');
+  const activity = useActivity({ page: currentPage, size: PAGE_SIZE, action: filterAction });
 
-  const fetchEvents = useCallback(async (page = 0, action = '') => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ page, size: PAGE_SIZE });
-      if (action) params.append('action', action);
-      const res = await api.get(`/api/audit/events?${params}`);
-      setEvents(res.data.events || []);
-      setTotalPages(res.data.totalPages || 0);
-      setTotalEvents(res.data.totalEvents || 0);
-      setCurrentPage(page);
-    } catch {
-      setEvents([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchEvents(0, filterAction);
-  }, [fetchEvents, filterAction]);
+  const events = activity.data?.events ?? [];
+  const totalPages = activity.data?.totalPages ?? 0;
+  const totalEvents = activity.data?.totalEvents ?? 0;
+  const loading = activity.isPending;
 
   const handleSearch = (e) => {
     setSearch(e.target.value);
@@ -75,7 +56,7 @@ const AccountActivity = () => {
     ev.ipAddress?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const ACTION_FILTERS = ['', 'LOGIN', 'LOGOUT', 'DEPOSIT', 'WITHDRAW', 'LOGIN_FAILED', 'RATE_LIMIT'];
+  const ACTION_FILTERS = ['', 'LOGIN', 'LOGOUT', 'DEPOSIT', 'WITHDRAW', 'TRANSFER', 'FAILED', 'WALLET', 'TOTP', 'WEBAUTHN'];
 
   return (
     <motion.div
@@ -93,11 +74,11 @@ const AccountActivity = () => {
             <h1 className="text-2xl font-black text-white">Account Activity</h1>
           </div>
           <p className="text-zinc-500 text-sm ml-13">
-            Immutable audit trail — {totalEvents} events recorded
+            Sign-ins, payments and security changes — {totalEvents} recorded
           </p>
         </div>
         <button
-          onClick={() => fetchEvents(currentPage, filterAction)}
+          onClick={() => activity.refetch()}
           className="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white px-4 py-2.5 rounded-xl text-sm font-bold transition-all"
         >
           <RefreshCw size={15} /> Refresh
@@ -122,7 +103,7 @@ const AccountActivity = () => {
           {ACTION_FILTERS.map((f) => (
             <button
               key={f || 'all'}
-              onClick={() => setFilterAction(f)}
+              onClick={() => { setFilterAction(f); setCurrentPage(0); }}
               className={`px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all border ${
                 filterAction === f
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
@@ -197,7 +178,7 @@ const AccountActivity = () => {
         <div className="flex items-center justify-center gap-3">
           <button
             disabled={currentPage === 0}
-            onClick={() => fetchEvents(currentPage - 1, filterAction)}
+            onClick={() => setCurrentPage(currentPage - 1)}
             className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white disabled:opacity-30 transition-all"
           >
             <ChevronLeft size={16} />
@@ -207,7 +188,7 @@ const AccountActivity = () => {
           </span>
           <button
             disabled={currentPage >= totalPages - 1}
-            onClick={() => fetchEvents(currentPage + 1, filterAction)}
+            onClick={() => setCurrentPage(currentPage + 1)}
             className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white disabled:opacity-30 transition-all"
           >
             <ChevronRight size={16} />

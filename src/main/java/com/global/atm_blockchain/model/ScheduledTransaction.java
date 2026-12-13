@@ -20,10 +20,10 @@ public class ScheduledTransaction {
     
     private String currency; // "USD", "ETH", etc.
 
-    @Column(precision = 19, scale = 4)
+    @Column(precision = 38, scale = 18)
     private BigDecimal amount;
 
-    private String targetAddress; // Optional, for crypto transfers
+    private String targetAddress; // recipient's username, for transfers
     
     private String cronExpression; // E.g., "0 0 12 * * ?" for daily at noon
 

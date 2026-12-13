@@ -1,49 +1,45 @@
 {
-  "common": { "save": "保存", "cancel": "取消", "logout": "终止会话", "loading": "加载中..." },
-  "sidebar": {
-    "terminal": "交易终端",
-    "vault": "Web3 金库",
-    "nodes": "节点状态",
+  "nav": {
+    "dashboard": "首页",
+    "wallet": "钱包",
+    "network": "网络",
     "contracts": "智能合约",
-    "activity": "账户活动"
+    "schedules": "定期付款",
+    "activity": "账户动态",
+    "settings": "设置",
+    "signOut": "退出登录",
+    "menu": "主菜单",
+    "language": "语言"
   },
-  "login": {
-    "title": "访问终端",
-    "subtitle": "机构级安全认证",
-    "username": "用户ID",
-    "password": "访问密钥",
-    "submit": "认证登录",
-    "passkey": "使用通行密钥登录"
+  "assistant": {
+    "open": "咨询 Lisa",
+    "role": "银行助手",
+    "welcome": "您好，我是 Lisa。您可以查询余额或交易记录，或让我准备一笔付款。每笔付款都需要您确认后才会执行。",
+    "placeholder": "输入消息…",
+    "send": "发送",
+    "close": "关闭",
+    "voice": "语音输入",
+    "stopVoice": "停止聆听",
+    "thinking": "思考中…",
+    "askBalance": "余额",
+    "askHistory": "交易记录",
+    "askWithdraw": "withdraw 20 usd"
   },
-  "dashboard": {
-    "title": "全球交易终端",
-    "fiatBalance": "法币储备",
-    "cryptoBalance": "加密资产",
-    "sync": "同步账本",
-    "export": "导出报告"
+  "confirm": {
+    "title": "确认付款",
+    "action": "操作",
+    "amount": "金额",
+    "to": "收款人",
+    "confirm": "确认",
+    "cancel": "取消",
+    "done": "已完成。参考号 {{reference}}。",
+    "cancelled": "已取消，没有任何资金变动。",
+    "deposit": "存款",
+    "withdraw": "取款",
+    "transfer": "转账"
   },
-  "wallet": {
-    "title": "机构 Web3 金库",
-    "swap": "量子兑换",
-    "bridge": "跨链桥接",
-    "comingSoon": "即将推出"
-  },
-  "settings": {
-    "title": "系统设置",
-    "profile": "个人资料",
-    "security": "安全 & 多因素认证",
-    "notifications": "通知",
-    "antiPhishing": "反网络钓鱼短语",
-    "antiPhishingDesc": "设置每页显示的秘密词。如果缺失，说明您在假冒网站上。",
-    "phrasePlaceholder": "例如：紫龙2026",
-    "phraseSaved": "短语已保存并激活。",
-    "phraseFailed": "保存失败，请重试。"
-  },
-  "activity": {
-    "title": "账户活动",
-    "total": "条事件记录",
-    "refresh": "刷新",
-    "search": "搜索事件、详情、IP...",
-    "all": "全部"
+  "businessApp": {
+    "title": "企业用户：按时收款",
+    "note": "将打开另一个应用，需单独登录。"
   }
 }

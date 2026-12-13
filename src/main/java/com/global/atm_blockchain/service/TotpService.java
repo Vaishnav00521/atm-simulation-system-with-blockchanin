@@ -1,55 +1,43 @@
 package com.global.atm_blockchain.service;
 
 import com.warrenstrange.googleauth.GoogleAuthenticator;
-import com.warrenstrange.googleauth.GoogleAuthenticatorKey;
 import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.OptionalLong;
 
-/**
- * ╔══════════════════════════════════════════════════════════════╗
- * ║   TOTP ENGINE — Google Authenticator / Authy Integration    ║
- * ║   RFC 6238 Time-based One-Time Password implementation      ║
- * ║   Even with stolen credentials, no access without phone     ║
- * ╚══════════════════════════════════════════════════════════════╝
- */
+/** RFC 6238 time-based codes, as Google Authenticator and similar apps make them. */
 @Service
 public class TotpService {
 
+    private static final long STEP_MILLIS = 30_000;
+
     private final GoogleAuthenticator gAuth = new GoogleAuthenticator();
 
-    /**
-     * Generates a new TOTP secret key for a user.
-     * The secret is Base32-encoded and should be stored encrypted.
-     */
+    /** A new Base32 secret, to be stored encrypted. */
     public String generateSecret() {
-        GoogleAuthenticatorKey credentials = gAuth.createCredentials();
-        return credentials.getKey();
+        return gAuth.createCredentials().getKey();
     }
 
-    /**
-     * Returns an otpauth:// URI that encodes into a scannable QR code.
-     * Compatible with Google Authenticator, Authy, Microsoft Authenticator.
-     */
+    /** The otpauth:// URI that authenticator apps read from a QR code. */
     public String getQrCodeUri(String username, String secret) {
-        String encodedUser   = URLEncoder.encode(username, StandardCharsets.UTF_8);
-        String encodedIssuer = URLEncoder.encode("GlobalATM", StandardCharsets.UTF_8);
-        return String.format(
-                "otpauth://totp/GlobalATM:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
-                encodedUser, secret, encodedIssuer
-        );
+        String encodedUser = URLEncoder.encode(username, StandardCharsets.UTF_8);
+        return String.format("otpauth://totp/GlobalATM:%s?secret=%s&issuer=GlobalATM&algorithm=SHA1&digits=6&period=30",
+                encodedUser, secret);
     }
 
     /**
-     * Validates a 6-digit TOTP code against the stored secret.
-     * Accepts codes from the current and ±1 time windows (30s tolerance).
+     * The time step the code belongs to, allowing one step of clock drift either way.
+     * The caller records it, so that the same code cannot be accepted twice.
      */
-    public boolean verifyCode(String secret, int code) {
-        try {
-            return gAuth.authorize(secret, code);
-        } catch (Exception e) {
-            return false;
+    public OptionalLong matchingStep(String secret, int code) {
+        long now = System.currentTimeMillis() / STEP_MILLIS;
+        for (long step = now - 1; step <= now + 1; step++) {
+            if (gAuth.getTotpPassword(secret, step * STEP_MILLIS) == code) {
+                return OptionalLong.of(step);
+            }
         }
+        return OptionalLong.empty();
     }
 }

@@ -2,6 +2,9 @@ package com.global.atm_blockchain.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -10,40 +13,40 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * ╔══════════════════════════════════════════════════════════════╗
- * ║   LIVE PRICE FEED — CoinGecko Integration                   ║
- * ║   Fetches ETH prices in USD, EUR, and INR every 60 seconds  ║
- * ║   In-memory cache prevents rate limit exhaustion             ║
- * ╚══════════════════════════════════════════════════════════════╝
+ * ETH prices from CoinGecko, refreshed every minute. Until the first successful fetch there
+ * is no price at all, and after a failure the last real one is kept: never an invented one.
  */
 @Service
 public class PriceFeedService {
 
+    public record Prices(Map<String, Double> values, long lastFetchTime) {}
+
+    /** Published after each successful fetch. */
+    public record PricesUpdated(Map<String, Object> prices) {}
+
+    private static final Logger log = LoggerFactory.getLogger(PriceFeedService.class);
     private static final String COINGECKO_URL =
             "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd,eur,inr";
+    private static final List<String> CURRENCIES = List.of("usd", "eur", "inr");
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
+    private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher events;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private volatile Prices latest = new Prices(Map.of(), 0);
 
-    // In-memory cache: { "usd": 2890.50, "eur": 2650.30, "inr": 240500.00 }
-    private final Map<String, Double> priceCache = new ConcurrentHashMap<>(Map.of(
-            "usd", 2890.50,
-            "eur", 2650.30,
-            "inr", 240500.00
-    ));
+    public PriceFeedService(ObjectMapper objectMapper, ApplicationEventPublisher events) {
+        this.objectMapper = objectMapper;
+        this.events = events;
+    }
 
-    private volatile long lastFetchTime = 0;
-
-    /**
-     * Fetches fresh prices every 60 seconds via a scheduled task.
-     */
     @Scheduled(fixedDelay = 60_000)
     public void refreshPrices() {
         try {
@@ -51,39 +54,39 @@ public class PriceFeedService {
                     .uri(URI.create(COINGECKO_URL))
                     .header("Accept", "application/json")
                     .header("User-Agent", "GlobalATM/1.0")
-                    .GET()
                     .timeout(Duration.ofSeconds(8))
                     .build();
-
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
             if (response.statusCode() == 200) {
-                JsonNode root = objectMapper.readTree(response.body());
-                JsonNode eth = root.path("ethereum");
-
-                priceCache.put("usd", eth.path("usd").asDouble(priceCache.get("usd")));
-                priceCache.put("eur", eth.path("eur").asDouble(priceCache.get("eur")));
-                priceCache.put("inr", eth.path("inr").asDouble(priceCache.get("inr")));
-                lastFetchTime = System.currentTimeMillis();
-
-                System.out.printf("[PriceFeed] ETH: $%.2f USD | €%.2f EUR | ₹%.2f INR%n",
-                        priceCache.get("usd"), priceCache.get("eur"), priceCache.get("inr"));
+                accept(objectMapper.readTree(response.body()).path("ethereum"));
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
-            // Silently keep cached values — stale price is better than no price.
-            // Removed System.err to prevent 'error' logs on standard rate-limits.
+            // Rate limits are routine; the previous price stays
+            log.debug("Price refresh failed: {}", e.toString());
         }
     }
 
-    public Map<String, Double> getCurrentPrices() {
-        return Map.copyOf(priceCache);
+    /* Only a complete, positive set of prices replaces the current one. */
+    void accept(JsonNode ethereum) {
+        Map<String, Double> values = new LinkedHashMap<>();
+        for (String currency : CURRENCIES) {
+            double value = ethereum.path(currency).asDouble(0);
+            if (value <= 0) {
+                return;
+            }
+            values.put(currency, value);
+        }
+        latest = new Prices(Map.copyOf(values), System.currentTimeMillis());
+        events.publishEvent(new PricesUpdated(asResponse()));
     }
 
-    public Double getEthPrice(String currency) {
-        return priceCache.getOrDefault(currency.toLowerCase(), 0.0);
-    }
-
-    public long getLastFetchTime() {
-        return lastFetchTime;
+    /** The prices by currency and when they were fetched (0: never). */
+    public Map<String, Object> asResponse() {
+        Prices current = latest;
+        Map<String, Object> response = new LinkedHashMap<>(current.values());
+        response.put("lastUpdated", current.lastFetchTime());
+        return response;
     }
 }

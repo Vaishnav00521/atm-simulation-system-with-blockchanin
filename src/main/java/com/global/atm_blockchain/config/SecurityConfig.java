@@ -1,6 +1,9 @@
 package com.global.atm_blockchain.config;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.global.atm_blockchain.common.Problems;
+import com.global.atm_blockchain.config.properties.AppProperties;
+import org.springframework.http.HttpStatus;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -21,8 +24,15 @@ import java.util.List;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Autowired
-    private JwtFilter jwtFilter;
+    private final JwtFilter jwtFilter;
+    private final List<String> allowedOrigins;
+    private final ObjectMapper objectMapper;
+
+    public SecurityConfig(JwtFilter jwtFilter, AppProperties properties, ObjectMapper objectMapper) {
+        this.jwtFilter = jwtFilter;
+        this.allowedOrigins = properties.cors().allowedOrigins();
+        this.objectMapper = objectMapper;
+    }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -34,24 +44,10 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                /*
-                 * ╔══════════════════════════════════════════════════════════════╗
-                 * ║   LAYER 3: TRANSPORT SECURITY HEADERS                        ║
-                 * ║   Threat: XSS, Clickjacking, MITM, Data Injection            ║
-                 * ╚══════════════════════════════════════════════════════════════╝
-                 */
                 .headers(headers -> headers
-                        // Content Security Policy: Only allow scripts from our own origin.
-                        // Prevents XSS payload injection from third-party domains.
+                        // This server sends data, not pages: nothing may be loaded from or around it
                         .contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "default-src 'self'; " +
-                                "script-src 'self' 'unsafe-inline'; " +
-                                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-                                "font-src 'self' https://fonts.gstatic.com; " +
-                                "img-src 'self' data: blob:; " +
-                                "connect-src 'self' ws://localhost:8081 http://localhost:8081; " +
-                                "frame-ancestors 'none';"
-                        ))
+                                "default-src 'none'; frame-ancestors 'none'"))
                         // Eliminates Clickjacking by preventing our app from being embedded in an iframe
                         .frameOptions(frame -> frame.deny())
                         // Forces HTTPS for 1 year (production) — prevents SSL stripping attacks
@@ -65,15 +61,26 @@ public class SecurityConfig {
                         .xssProtection(xss -> xss.disable())
                 )
                 .authorizeHttpRequests(auth -> auth
+                        // Everything needs a login unless it is listed here
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/", "/health").permitAll()
-                        .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/api/prices/eth").permitAll()
-                        .requestMatchers("/ws-fintech/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/api/prices/eth", "/api/config", "/ws").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/register",
+                                "/api/auth/login",
+                                "/api/auth/precheck",
+                                "/api/auth/refresh",
+                                "/api/auth/logout",
+                                "/api/auth/webauthn/authenticate/start",
+                                "/api/auth/webauthn/authenticate/finish").permitAll()
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/api/transactions/**").authenticated()
-                        .requestMatchers("/api/ai/**").authenticated()
                         .anyRequest().authenticated()
+                )
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, ex) -> Problems.write(
+                                response, objectMapper, HttpStatus.UNAUTHORIZED, "Please log in."))
+                        .accessDeniedHandler((request, response, ex) -> Problems.write(
+                                response, objectMapper, HttpStatus.FORBIDDEN,
+                                "You do not have permission to access this resource."))
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
@@ -86,11 +93,11 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Explicitly allow all origins using patterns to prevent port-specific CORS Network Errors
-        configuration.setAllowedOriginPatterns(List.of("*"));
+        // Only the listed frontends may call the API (see app.cors.allowed-origins)
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Cache-Control", "Content-Type", "X-Requested-With"));
-        configuration.setExposedHeaders(List.of("Authorization"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Cache-Control", "Content-Type", "X-Requested-With", "X-Request-Id", "Idempotency-Key"));
+        configuration.setExposedHeaders(List.of("Authorization", "X-Request-Id", "Retry-After", "Idempotent-Replayed"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 

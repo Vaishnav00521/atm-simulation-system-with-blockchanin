@@ -1,21 +1,11 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { languageFor, LANGUAGES } from '../languages';
 
-const LANGUAGES = [
-  { code: 'en', label: 'EN', flag: '🇺🇸' },
-  { code: 'es', label: 'ES', flag: '🇪🇸' },
-  { code: 'zh', label: 'ZH', flag: '🇨🇳' },
-  { code: 'hi', label: 'HI', flag: '🇮🇳' },
-];
-
-/**
- * LanguageSelector — A pill-shaped multi-language toggle for the sidebar footer.
- * Persists choice to localStorage and switches the i18next language instantly.
- */
+/** Language of the navigation and of the assistant. */
 const LanguageSelector = () => {
-  const { i18n } = useTranslation();
-  const current = i18n.language?.substring(0, 2) || 'en';
+  const { t, i18n } = useTranslation();
+  const current = languageFor(i18n.language).code;
 
   const switchLanguage = (code) => {
     i18n.changeLanguage(code);
@@ -24,22 +14,20 @@ const LanguageSelector = () => {
 
   return (
     <div className="px-4 pb-3">
-      <p className="text-[9px] text-zinc-700 uppercase tracking-widest font-bold mb-2">Language</p>
-      <div className="flex gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1">
-        {LANGUAGES.map((lang) => (
-          <motion.button
-            key={lang.code}
-            onClick={() => switchLanguage(lang.code)}
-            whileTap={{ scale: 0.9 }}
-            className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-black transition-all ${
-              current === lang.code
-                ? 'bg-emerald-600 text-white shadow-inner'
-                : 'text-zinc-600 hover:text-zinc-300'
-            }`}
+      <p className="text-[9px] text-zinc-500 uppercase tracking-widest font-bold mb-2">{t('nav.language')}</p>
+      <div className="grid grid-cols-6 gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1">
+        {LANGUAGES.map((language) => (
+          <button
+            key={language.code}
+            type="button"
+            title={language.name}
+            aria-label={language.name}
+            aria-pressed={current === language.code}
+            onClick={() => switchLanguage(language.code)}
+            className={`py-1.5 rounded-lg text-[10px] font-black ${current === language.code ? 'bg-emerald-600 text-white' : 'text-zinc-500 hover:text-zinc-200'}`}
           >
-            <span>{lang.flag}</span>
-            <span>{lang.label}</span>
-          </motion.button>
+            {language.label}
+          </button>
         ))}
       </div>
     </div>

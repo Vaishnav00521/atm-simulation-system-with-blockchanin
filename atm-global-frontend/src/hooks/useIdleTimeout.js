@@ -1,85 +1,58 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import api from '../api/axiosClient';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const IDLE_MS = 5 * 60_000;
+const WARNING_MS = 10_000;
+// Shared between tabs, so that a quiet tab does not sign out someone working in another
+const ACTIVITY_KEY = 'atm_last_activity';
+const EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
 
 /**
- * useIdleTimeout — Auto-ejects the user after 60 seconds of inactivity.
- *
- * Flow:
- *   1. Idle for IDLE_MS → show 10-second countdown modal
- *   2. If countdown reaches zero → revoke JWT, clear storage, redirect to /login
- *   3. If user interacts during countdown → reset timer silently
+ * Calls onTimeout after five minutes without input, warning for the last ten seconds.
+ * Time is read from the clock, so throttled background tabs stay accurate.
  *
  * Returns: { showCountdown, countdown, resetTimer }
  */
-const IDLE_MS = 60_000;       // 60 seconds before countdown starts
-const COUNTDOWN_SEC = 10;    // 10-second warning before auto-eject
-
-export const useIdleTimeout = (enabled = true) => {
-  const [showCountdown, setShowCountdown] = useState(false);
-  const [countdown, setCountdown] = useState(COUNTDOWN_SEC);
-
-  const idleTimerRef = useRef(null);
-  const countdownTimerRef = useRef(null);
-
-  const ejectUser = useCallback(async () => {
-    // Revoke JWT server-side
-    const token = localStorage.getItem('fintech_jwt');
-    if (token) {
-      try {
-        await api.post('/api/auth/logout', {}, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch { /* Silent */ }
-    }
-    localStorage.removeItem('fintech_jwt');
-    localStorage.removeItem('fintech_username');
-    localStorage.removeItem('anti_phishing_phrase');
-    window.location.href = '/login';
-  }, []);
-
-  const startCountdown = useCallback(() => {
-    setShowCountdown(true);
-    setCountdown(COUNTDOWN_SEC);
-
-    let remaining = COUNTDOWN_SEC;
-    countdownTimerRef.current = setInterval(() => {
-      remaining -= 1;
-      setCountdown(remaining);
-      if (remaining <= 0) {
-        clearInterval(countdownTimerRef.current);
-        ejectUser();
-      }
-    }, 1000);
-  }, [ejectUser]);
+export const useIdleTimeout = (enabled, onTimeout) => {
+  const [countdown, setCountdown] = useState(null);
+  const lastWrite = useRef(0);
 
   const resetTimer = useCallback(() => {
-    // If countdown is showing, dismiss it
-    if (showCountdown) {
-      clearInterval(countdownTimerRef.current);
-      setShowCountdown(false);
-      setCountdown(COUNTDOWN_SEC);
+    const now = Date.now();
+    if (now - lastWrite.current > 1000) {
+      lastWrite.current = now;
+      localStorage.setItem(ACTIVITY_KEY, String(now));
     }
-
-    // Reset the idle timer
-    clearTimeout(idleTimerRef.current);
-    idleTimerRef.current = setTimeout(startCountdown, IDLE_MS);
-  }, [showCountdown, startCountdown]);
+  }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) return undefined;
 
-    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
-    const handler = () => resetTimer();
+    lastWrite.current = 0;
+    resetTimer();
+    EVENTS.forEach((e) => window.addEventListener(e, resetTimer, { passive: true }));
 
-    events.forEach((e) => window.addEventListener(e, handler, { passive: true }));
-    idleTimerRef.current = setTimeout(startCountdown, IDLE_MS);
+    const tick = setInterval(() => {
+      const idle = Date.now() - Number(localStorage.getItem(ACTIVITY_KEY) || 0);
+      if (idle >= IDLE_MS + WARNING_MS) {
+        clearInterval(tick);
+        setCountdown(null);
+        onTimeout();
+      } else {
+        setCountdown(idle >= IDLE_MS ? Math.ceil((IDLE_MS + WARNING_MS - idle) / 1000) : null);
+      }
+    }, 1000);
 
     return () => {
-      events.forEach((e) => window.removeEventListener(e, handler));
-      clearTimeout(idleTimerRef.current);
-      clearInterval(countdownTimerRef.current);
+      clearInterval(tick);
+      EVENTS.forEach((e) => window.removeEventListener(e, resetTimer));
     };
-  }, [enabled, resetTimer, startCountdown]);
+  }, [enabled, onTimeout, resetTimer]);
 
-  return { showCountdown, countdown, resetTimer };
+  const dismiss = useCallback(() => {
+    lastWrite.current = 0;
+    resetTimer();
+    setCountdown(null);
+  }, [resetTimer]);
+
+  return { showCountdown: enabled && countdown !== null, countdown: countdown ?? WARNING_MS / 1000, resetTimer: dismiss };
 };

@@ -1,0 +1,34 @@
+package com.global.atm_blockchain.realtime;
+
+import com.global.atm_blockchain.payment.LedgerChanged;
+import com.global.atm_blockchain.service.PriceFeedService;
+import org.springframework.context.event.EventListener;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.util.Map;
+
+/** Tells connected clients what changed. Nothing is made up. */
+@Component
+public class LiveUpdates {
+
+    private final SimpMessagingTemplate messaging;
+
+    public LiveUpdates(SimpMessagingTemplate messaging) {
+        this.messaging = messaging;
+    }
+
+    /** After the commit, so that a client that refetches sees the change. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void ledgerChanged(LedgerChanged change) {
+        messaging.convertAndSendToUser(change.username(), WebSocketConfig.USER_EVENTS,
+                Map.of("type", change.type(), "status", change.status()));
+    }
+
+    @EventListener
+    public void pricesUpdated(PriceFeedService.PricesUpdated update) {
+        messaging.convertAndSend(WebSocketConfig.PRICES, update.prices());
+    }
+}

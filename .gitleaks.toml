@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dummy encryption key used by the tests"
+regexTarget = "secret"
+regexes = ['''^0123456789abcdef0123456789abcdef$''', '''^fedcba9876543210fedcba9876543210$''']

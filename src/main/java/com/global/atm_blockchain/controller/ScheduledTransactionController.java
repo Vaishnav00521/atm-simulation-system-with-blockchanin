@@ -1,12 +1,18 @@
 package com.global.atm_blockchain.controller;
 
-import com.global.atm_blockchain.model.ScheduledTransaction;
+import com.global.atm_blockchain.dto.ScheduleRequest;
+import com.global.atm_blockchain.dto.ScheduleResponse;
 import com.global.atm_blockchain.service.ScheduledTransactionService;
-import com.global.atm_blockchain.util.JwtUtil;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 
@@ -14,42 +20,27 @@ import java.util.Map;
 @RequestMapping("/api/schedules")
 public class ScheduledTransactionController {
 
-    @Autowired
-    private ScheduledTransactionService scheduledTransactionService;
+    private final ScheduledTransactionService scheduledTransactionService;
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    public ScheduledTransactionController(ScheduledTransactionService scheduledTransactionService) {
+        this.scheduledTransactionService = scheduledTransactionService;
+    }
 
     @GetMapping
-    public ResponseEntity<List<ScheduledTransaction>> getSchedules(@RequestHeader("Authorization") String tokenHeader) {
-        String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-        List<ScheduledTransaction> schedules = scheduledTransactionService.getUserSchedules(username);
-        return ResponseEntity.ok(schedules);
+    public List<ScheduleResponse> getSchedules(Principal principal) {
+        return scheduledTransactionService.getUserSchedules(principal.getName()).stream()
+                .map(ScheduleResponse::from)
+                .toList();
     }
 
     @PostMapping
-    public ResponseEntity<?> createSchedule(
-            @RequestHeader("Authorization") String tokenHeader,
-            @RequestBody ScheduledTransaction request) {
-        try {
-            String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-            ScheduledTransaction created = scheduledTransactionService.createSchedule(username, request);
-            return ResponseEntity.ok(created);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Failed to create schedule: " + e.getMessage()));
-        }
+    public ScheduleResponse createSchedule(Principal principal, @Valid @RequestBody ScheduleRequest request) {
+        return ScheduleResponse.from(scheduledTransactionService.createSchedule(principal.getName(), request));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> cancelSchedule(
-            @RequestHeader("Authorization") String tokenHeader,
-            @PathVariable Long id) {
-        try {
-            String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-            scheduledTransactionService.cancelSchedule(username, id);
-            return ResponseEntity.ok(Map.of("message", "Schedule cancelled successfully"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Failed to cancel schedule: " + e.getMessage()));
-        }
+    public Map<String, String> cancelSchedule(Principal principal, @PathVariable Long id) {
+        scheduledTransactionService.cancelSchedule(principal.getName(), id);
+        return Map.of("message", "Schedule cancelled successfully");
     }
 }

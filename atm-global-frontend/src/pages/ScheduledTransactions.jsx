@@ -1,34 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarClock, Plus, Trash2, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '../api/axiosClient';
+import { queryClient, useSchedules } from '../api/queries';
+import { errorMessage } from '../api/errors';
+
+// Spring cron: second minute hour day-of-month month day-of-week. Runs use the server's clock.
+const FREQUENCIES = [
+  { label: 'Every day', cron: '0 0 12 * * *' },
+  { label: 'Every Monday', cron: '0 0 12 * * MON' },
+  { label: 'First of each month', cron: '0 0 12 1 * *' },
+];
 
 const ScheduledTransactions = () => {
-  const [schedules, setSchedules] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  
+  const [problem, setProblem] = useState('');
+  const query = useSchedules();
+  const schedules = query.data ?? [];
+  const loading = query.isPending;
+  const error = problem || (query.error ? 'Failed to load scheduled transactions.' : '');
+
   // Form State
   const [showForm, setShowForm] = useState(false);
   const [type, setType] = useState('TRANSFER');
   const [currency, setCurrency] = useState('ETH');
   const [amount, setAmount] = useState('');
   const [targetAddress, setTargetAddress] = useState('');
+  const [cronExpression, setCronExpression] = useState(FREQUENCIES[0].cron);
 
-  useEffect(() => {
-    fetchSchedules();
-  }, []);
-
-  const fetchSchedules = async () => {
-    try {
-      const res = await api.get('/api/schedules');
-      setSchedules(res.data);
-    } catch (err) {
-      setError('Failed to load scheduled transactions.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const reload = () => queryClient.invalidateQueries({ queryKey: ['schedules'] });
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -37,26 +36,28 @@ const ScheduledTransactions = () => {
       const payload = {
         type,
         currency,
-        amount: parseFloat(amount),
+        amount,
         targetAddress: type === 'TRANSFER' ? targetAddress : null,
-        cronExpression: '0 0 * * * ?' // Simplified mock
+        cronExpression
       };
       await api.post('/api/schedules', payload);
+      setProblem('');
       setShowForm(false);
       setAmount('');
       setTargetAddress('');
-      fetchSchedules();
+      reload();
     } catch (err) {
-      setError('Failed to schedule transaction.');
+      setProblem(errorMessage(err, 'Failed to schedule transaction.'));
     }
   };
 
   const handleCancel = async (id) => {
     try {
       await api.delete(`/api/schedules/${id}`);
-      fetchSchedules();
+      setProblem('');
+      reload();
     } catch (err) {
-      setError('Failed to cancel schedule.');
+      setProblem(errorMessage(err, 'Failed to cancel schedule.'));
     }
   };
 
@@ -68,8 +69,8 @@ const ScheduledTransactions = () => {
             <CalendarClock size={32} />
           </div>
           <div>
-            <h1 className="text-3xl font-black text-white">Scheduled Transactions</h1>
-            <p className="text-blue-500 font-bold text-sm tracking-widest uppercase">Automated Liquidity Routing</p>
+            <h1 className="text-3xl font-black text-white">Scheduled Payments</h1>
+            <p className="text-blue-500 font-bold text-sm tracking-widest uppercase">Recurring payments</p>
           </div>
         </div>
         <button 
@@ -95,9 +96,9 @@ const ScheduledTransactions = () => {
               <div className="space-y-2">
                 <label className="text-xs font-bold text-zinc-500 uppercase">Transaction Type</label>
                 <select value={type} onChange={e => setType(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 appearance-none">
-                  <option value="TRANSFER">Crypto Transfer</option>
-                  <option value="WITHDRAW">Fiat Withdrawal</option>
-                  <option value="DEPOSIT">Fiat Deposit</option>
+                  <option value="TRANSFER">Transfer to a user</option>
+                  <option value="WITHDRAW">Withdrawal</option>
+                  <option value="DEPOSIT">Deposit</option>
                 </select>
               </div>
 
@@ -116,10 +117,19 @@ const ScheduledTransactions = () => {
 
               {type === 'TRANSFER' && (
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-500 uppercase">Target Address (Web3)</label>
-                  <input type="text" value={targetAddress} onChange={e => setTargetAddress(e.target.value)} required className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 font-mono text-sm" placeholder="0x..." />
+                  <label className="text-xs font-bold text-zinc-500 uppercase">Recipient Username</label>
+                  <input type="text" value={targetAddress} onChange={e => setTargetAddress(e.target.value)} required className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 font-mono text-sm" placeholder="username" />
                 </div>
               )}
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-zinc-500 uppercase">Repeats (at 12:00, server time)</label>
+                <select value={cronExpression} onChange={e => setCronExpression(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 appearance-none">
+                  {FREQUENCIES.map((frequency) => (
+                    <option key={frequency.cron} value={frequency.cron}>{frequency.label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="flex justify-end pt-4">
@@ -155,6 +165,7 @@ const ScheduledTransactions = () => {
                     <td className="p-5 font-bold text-white flex items-center gap-2">
                       <Clock size={16} className="text-blue-500" />
                       {schedule.type}
+                      {schedule.targetAddress && <span className="text-zinc-500 font-normal">to {schedule.targetAddress}</span>}
                     </td>
                     <td className="p-5 text-zinc-300 font-mono">{schedule.currency}</td>
                     <td className="p-5 font-bold text-white">{schedule.amount}</td>
@@ -174,7 +185,7 @@ const ScheduledTransactions = () => {
                     </td>
                     <td className="p-5 text-right">
                       {schedule.active && (
-                        <button onClick={() => handleCancel(schedule.id)} className="text-red-500 hover:text-red-400 hover:bg-red-500/10 p-2 rounded-lg transition-colors">
+                        <button aria-label="Cancel schedule" onClick={() => handleCancel(schedule.id)} className="text-red-500 hover:text-red-400 hover:bg-red-500/10 p-2 rounded-lg transition-colors">
                           <Trash2 size={18} />
                         </button>
                       )}

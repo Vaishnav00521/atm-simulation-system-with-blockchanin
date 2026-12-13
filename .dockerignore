@@ -1,0 +1,16 @@
+# Only sources go into images: never local settings or secrets
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+target
+contracts/out
+contracts/cache
+.idea
+.vscode
+.vercel

@@ -1,160 +1,90 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import api from '../api/axiosClient';
 
-/**
- * A hook to interact with the WebAuthn API (Passkeys, Fingerprint, TouchID, YubiKey).
- * Simplified simulation for standard WebAuthn flows.
- */
+const fromBase64Url = (value) => {
+  const padding = '='.repeat((4 - (value.length % 4)) % 4);
+  const raw = window.atob((value + padding).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0)).buffer;
+};
+
+const toBase64Url = (buffer) => {
+  const binary = String.fromCharCode(...new Uint8Array(buffer));
+  return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+};
+
+const withBuffers = (credentials) => (credentials ?? []).map((c) => ({ ...c, id: fromBase64Url(c.id) }));
+
+/** The JSON form of a credential, as the server's WebAuthn library reads it. */
+const serialise = (credential, fields) => JSON.stringify({
+  id: credential.id,
+  rawId: toBase64Url(credential.rawId),
+  type: credential.type,
+  response: Object.fromEntries(
+    fields
+      .filter((field) => credential.response[field])
+      .map((field) => [field, toBase64Url(credential.response[field])]),
+  ),
+  clientExtensionResults: credential.getClientExtensionResults(),
+});
+
+const messageOf = (error, fallback) => {
+  if (error.name === 'NotAllowedError') return 'The passkey request was cancelled or timed out.';
+  if (error.name === 'InvalidStateError') return 'This device already has a passkey for this account.';
+  return error.response?.data?.message || fallback;
+};
+
+/** Registering and signing in with passkeys (Touch ID, Windows Hello, security keys). */
 export const useWebAuthn = () => {
-  const [isSupported, setIsSupported] = useState(false);
+  const isSupported = typeof window.PublicKeyCredential === 'function';
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    // Check if the browser supports WebAuthn
-    if (window.PublicKeyCredential) {
-      setIsSupported(true);
-    }
-  }, []);
-
-  /**
-   * Helper to convert Base64URL string to ArrayBuffer
-   */
-  const base64UrlToArrayBuffer = (base64url) => {
-    const padding = '='.repeat((4 - base64url.length % 4) % 4);
-    const base64 = (base64url + padding).replace(/-/g, '+').replace(/_/g, '/');
-    const rawData = window.atob(base64);
-    const outputArray = new Uint8Array(rawData.length);
-    for (let i = 0; i < rawData.length; ++i) {
-      outputArray[i] = rawData.charCodeAt(i);
-    }
-    return outputArray.buffer;
-  };
-
-  /**
-   * Helper to convert ArrayBuffer to Base64URL string
-   */
-  const arrayBufferToBase64Url = (buffer) => {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  };
-
-  /**
-   * Register a new Passkey
-   */
-  const registerPasskey = async (username) => {
+  const run = async (ceremony, fallback) => {
     setLoading(true);
     setError('');
     try {
-      // 1. Get Registration Options from Server
-      const startRes = await api.post('/api/auth/webauthn/register/start', { username });
-      const options = startRes.data;
-
-      // 2. Adjust options from JSON strings to ArrayBuffers for the browser API
-      options.publicKey.challenge = base64UrlToArrayBuffer(options.publicKey.challenge);
-      options.publicKey.user.id = base64UrlToArrayBuffer(options.publicKey.user.id);
-      
-      if (options.publicKey.excludeCredentials) {
-        for (let cred of options.publicKey.excludeCredentials) {
-          cred.id = base64UrlToArrayBuffer(cred.id);
-        }
-      }
-
-      // 3. Ask browser to create credential (prompts TouchID / FaceID)
-      const credential = await navigator.credentials.create({
-        publicKey: options.publicKey
-      });
-
-      // 4. Transform credential to JSON to send to Server
-      const credentialData = {
-        id: credential.id,
-        rawId: arrayBufferToBase64Url(credential.rawId),
-        type: credential.type,
-        response: {
-          attestationObject: arrayBufferToBase64Url(credential.response.attestationObject),
-          clientDataJSON: arrayBufferToBase64Url(credential.response.clientDataJSON),
-        },
-      };
-
-      // 5. Send back to Server to finish registration
-      await api.post('/api/auth/webauthn/register/finish', {
-        username,
-        responseJson: JSON.stringify(credentialData)
-      });
-
-      return true;
+      return await ceremony();
     } catch (err) {
-      console.error(err);
-      setError(err.response?.data?.message || err.message || 'Passkey registration failed');
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /**
-   * Authenticate with a Passkey
-   */
-  const authenticateWithPasskey = async (username) => {
-    setLoading(true);
-    setError('');
-    try {
-      // 1. Get Authentication Options from Server
-      const startRes = await api.post('/api/auth/webauthn/authenticate/start', { username });
-      const options = startRes.data;
-
-      // 2. Adjust options from JSON
-      options.publicKey.challenge = base64UrlToArrayBuffer(options.publicKey.challenge);
-      if (options.publicKey.allowCredentials) {
-        for (let cred of options.publicKey.allowCredentials) {
-          cred.id = base64UrlToArrayBuffer(cred.id);
-        }
-      }
-
-      // 3. Ask browser to get credential (prompts TouchID / FaceID)
-      const assertion = await navigator.credentials.get({
-        publicKey: options.publicKey
-      });
-
-      // 4. Transform to JSON
-      const assertionData = {
-        id: assertion.id,
-        rawId: arrayBufferToBase64Url(assertion.rawId),
-        type: assertion.type,
-        response: {
-          authenticatorData: arrayBufferToBase64Url(assertion.response.authenticatorData),
-          clientDataJSON: arrayBufferToBase64Url(assertion.response.clientDataJSON),
-          signature: arrayBufferToBase64Url(assertion.response.signature),
-          userHandle: assertion.response.userHandle ? arrayBufferToBase64Url(assertion.response.userHandle) : null,
-        },
-      };
-
-      // 5. Send to Server for validation
-      const finishRes = await api.post('/api/auth/webauthn/authenticate/finish', {
-        username,
-        responseJson: JSON.stringify(assertionData)
-      });
-
-      // Returns the standard JWT payload if successful
-      return finishRes.data;
-    } catch (err) {
-      console.error(err);
-      setError(err.response?.data?.message || err.message || 'Passkey authentication failed');
+      setError(messageOf(err, fallback));
       return null;
     } finally {
       setLoading(false);
     }
   };
 
-  return {
-    isSupported,
-    loading,
-    error,
-    registerPasskey,
-    authenticateWithPasskey
-  };
+  const registerPasskey = (password, label) => run(async () => {
+    const { data } = await api.post('/api/auth/webauthn/register/start', { password });
+    const credential = await navigator.credentials.create({
+      publicKey: {
+        ...data.publicKey,
+        challenge: fromBase64Url(data.publicKey.challenge),
+        user: { ...data.publicKey.user, id: fromBase64Url(data.publicKey.user.id) },
+        excludeCredentials: withBuffers(data.publicKey.excludeCredentials),
+      },
+    });
+    const finished = await api.post('/api/auth/webauthn/register/finish', {
+      ceremonyId: data.ceremonyId,
+      responseJson: serialise(credential, ['attestationObject', 'clientDataJSON']),
+      label,
+    });
+    return finished.data;
+  }, 'Passkey registration failed.');
+
+  const authenticateWithPasskey = (username) => run(async () => {
+    const { data } = await api.post('/api/auth/webauthn/authenticate/start', { username });
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        ...data.publicKey,
+        challenge: fromBase64Url(data.publicKey.challenge),
+        allowCredentials: withBuffers(data.publicKey.allowCredentials),
+      },
+    });
+    const finished = await api.post('/api/auth/webauthn/authenticate/finish', {
+      ceremonyId: data.ceremonyId,
+      responseJson: serialise(assertion, ['authenticatorData', 'clientDataJSON', 'signature', 'userHandle']),
+    });
+    return finished.data;
+  }, 'Passkey sign-in failed.');
+
+  return { isSupported, loading, error, registerPasskey, authenticateWithPasskey };
 };

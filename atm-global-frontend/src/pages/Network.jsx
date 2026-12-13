@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Activity, Server, Globe, Zap, Cpu, ArrowUpRight, CheckCircle2, AlertTriangle } from 'lucide-react';
+import DemoBadge from '../components/DemoBadge';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
 const latencyData = Array.from({ length: 20 }).map((_, i) => ({ time: `${i}s`, ms: Math.floor(Math.random() * 40) + 15 }));
@@ -13,7 +14,7 @@ const MOCK_NODES = [
 ];
 
 const Network = () => {
-  const [activeNodes, setActiveNodes] = useState(14);
+  const [activeNodes] = useState(14);
   const [tps, setTps] = useState(1204);
 
   // Simulate live network fluctuations
@@ -27,20 +28,22 @@ const Network = () => {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8 space-y-8">
       
+      <DemoBadge>These nodes, figures and charts are invented to illustrate a network monitor.</DemoBadge>
+
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 bg-zinc-950 border border-zinc-800 p-6 rounded-3xl shadow-xl">
         <div>
           <h1 className="text-3xl font-black text-white tracking-tight flex items-center gap-3">
-            <Globe className="text-emerald-500 w-8 h-8" /> Distributed Network Topography
+            <Globe className="text-emerald-500 w-8 h-8" /> Network
           </h1>
-          <p className="text-sm text-zinc-500 mt-2 font-medium">Real-time status of global ATM blockchain validators and RPC endpoints.</p>
+          <p className="text-sm text-zinc-500 mt-2 font-medium">What monitoring of validators and RPC endpoints could look like.</p>
         </div>
         <div className="flex items-center gap-3 bg-black border border-zinc-800 px-5 py-3 rounded-xl">
           <div className="flex h-3 w-3 relative">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
           </div>
-          <span className="text-sm font-bold text-white uppercase tracking-widest">Mainnet Live</span>
+          <span className="text-sm font-bold text-white uppercase tracking-widest">Simulated</span>
         </div>
       </div>
 

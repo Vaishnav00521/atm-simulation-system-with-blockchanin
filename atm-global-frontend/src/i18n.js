@@ -1,18 +1,24 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { languageFor, LANGUAGES } from './languages';
 
-import en from './locales/en.json';
-import es from './locales/es.json';
-import zh from './locales/zh.json';
-import hi from './locales/hi.json';
+const files = import.meta.glob('./locales/*.json', { eager: true, import: 'default' });
 
 i18n
   .use(initReactI18next)
   .init({
-    resources: { en: { translation: en }, es: { translation: es }, zh: { translation: zh }, hi: { translation: hi } },
-    lng: localStorage.getItem('preferred_language') || navigator.language?.substring(0, 2) || 'en',
+    resources: Object.fromEntries(
+      LANGUAGES.map(({ code }) => [code, { translation: files[`./locales/${code}.json`] }]),
+    ),
+    lng: languageFor(localStorage.getItem('preferred_language') || navigator.language).code,
     fallbackLng: 'en',
     interpolation: { escapeValue: false },
   });
+
+const markLanguage = (code) => {
+  document.documentElement.lang = code;
+};
+markLanguage(i18n.language);
+i18n.on('languageChanged', markLanguage);
 
 export default i18n;

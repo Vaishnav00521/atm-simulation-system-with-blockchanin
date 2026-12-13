@@ -1,105 +1,115 @@
 package com.global.atm_blockchain.controller;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.global.atm_blockchain.auth.LoginCompletion;
+import com.global.atm_blockchain.auth.Passkey;
+import com.global.atm_blockchain.auth.PasskeyService;
+import com.global.atm_blockchain.auth.PasswordConfirmation;
+import com.global.atm_blockchain.common.ClientIpResolver;
+import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.model.User;
+import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
-import com.global.atm_blockchain.security.IpFingerprintService;
-import com.global.atm_blockchain.service.WebAuthnService;
-import com.global.atm_blockchain.util.JwtUtil;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth/webauthn")
 public class WebAuthnController {
 
-    @Autowired
-    private WebAuthnService webAuthnService;
-
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    @Autowired
-    private AuditLogService auditLogService;
-
-    @Autowired
-    private IpFingerprintService ipFingerprintService;
-
-    // A helper method to resolve IP Address
-    private String resolveClientIp(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null) {
-            return request.getRemoteAddr();
+    public record PasskeyView(Long id, String label, LocalDateTime createdAt, LocalDateTime lastUsedAt) {
+        static PasskeyView of(Passkey passkey) {
+            return new PasskeyView(passkey.getId(), passkey.getLabel(), passkey.getCreatedAt(), passkey.getLastUsedAt());
         }
-        return xfHeader.split(",")[0];
     }
 
+    public record Answer(String username, String password, String ceremonyId, String responseJson, String label) {}
+
+    private final PasskeyService passkeys;
+    private final PasswordConfirmation passwords;
+    private final LoginCompletion loginCompletion;
+    private final UserRepository users;
+    private final AuditLogService auditLogService;
+    private final ClientIpResolver clientIpResolver;
+
+    public WebAuthnController(PasskeyService passkeys, PasswordConfirmation passwords, LoginCompletion loginCompletion,
+                              UserRepository users, AuditLogService auditLogService,
+                              ClientIpResolver clientIpResolver) {
+        this.passkeys = passkeys;
+        this.passwords = passwords;
+        this.loginCompletion = loginCompletion;
+        this.users = users;
+        this.auditLogService = auditLogService;
+        this.clientIpResolver = clientIpResolver;
+    }
+
+    // Registration needs a login and the password, and always applies to the logged-in user
+
     @PostMapping("/register/start")
-    public ResponseEntity<?> startRegistration(@RequestBody Map<String, String> payload) {
-        try {
-            String username = payload.get("username");
-            String options = webAuthnService.startRegistration(username);
-            return ResponseEntity.ok(options);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Failed to start registration"));
-        }
+    public ObjectNode startRegistration(Principal principal, @RequestBody Answer body) {
+        User user = currentUser(principal);
+        passwords.require(user, body.password());
+        return passkeys.startRegistration(user);
     }
 
     @PostMapping("/register/finish")
-    public ResponseEntity<?> finishRegistration(@RequestBody Map<String, String> payload, HttpServletRequest request) {
-        try {
-            String username = payload.get("username");
-            String responseJson = payload.get("responseJson");
-            webAuthnService.finishRegistration(username, responseJson);
-
-            String clientIp = resolveClientIp(request);
-            auditLogService.logSuccess(username, "WEBAUTHN_REGISTER", "Registered a new WebAuthn credential", clientIp);
-
-            return ResponseEntity.ok(Map.of("message", "Registration successful"));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("message", "Failed to finish registration"));
-        }
+    public PasskeyView finishRegistration(Principal principal, @RequestBody Answer body, HttpServletRequest request) {
+        User user = currentUser(principal);
+        Passkey passkey = passkeys.finishRegistration(user, body.ceremonyId(), body.responseJson(), body.label());
+        auditLogService.logSuccess(user.getUsername(), "WEBAUTHN_REGISTER", "Registered a passkey",
+                clientIpResolver.resolve(request));
+        return PasskeyView.of(passkey);
     }
 
     @PostMapping("/authenticate/start")
-    public ResponseEntity<?> startAuthentication(@RequestBody Map<String, String> payload) {
-        try {
-            String username = payload.get("username");
-            String options = webAuthnService.startAuthentication(username);
-            return ResponseEntity.ok(options);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Failed to start authentication"));
+    public ObjectNode startAuthentication(@RequestBody Answer body) {
+        if (body.username() == null || body.username().isBlank() || body.username().length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Username is required");
         }
+        return passkeys.startAuthentication(body.username());
     }
 
     @PostMapping("/authenticate/finish")
-    public ResponseEntity<?> finishAuthentication(@RequestBody Map<String, String> payload, HttpServletRequest request) {
-        try {
-            String username = payload.get("username");
-            String responseJson = payload.get("responseJson");
-
-            String clientIp = resolveClientIp(request);
-
-            boolean success = webAuthnService.finishAuthentication(username, responseJson);
-            if (success) {
-                String token = jwtUtil.generateToken(username);
-                ipFingerprintService.registerFingerprint(username, clientIp);
-                auditLogService.logSuccess(username, "LOGIN", "Authenticated via WebAuthn", clientIp);
-                return ResponseEntity.ok(Map.of("token", token, "username", username));
-            } else {
-                auditLogService.logFailure(username, "LOGIN_FAILED", "Invalid WebAuthn assertion", clientIp);
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("message", "Authentication failed"));
-            }
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("message", "Failed to process assertion"));
+    public Map<String, Object> finishAuthentication(@RequestBody Answer body, HttpServletRequest request,
+                                                    HttpServletResponse response) {
+        if (body.ceremonyId() == null || body.responseJson() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ceremonyId and responseJson are required");
         }
+        String clientIp = clientIpResolver.resolve(request);
+        User user = passkeys.finishAuthentication(body.ceremonyId(), body.responseJson()).orElse(null);
+        if (user == null) {
+            auditLogService.logFailure("unknown", "LOGIN_FAILED", "Invalid passkey assertion", clientIp);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication failed");
+        }
+        auditLogService.logSuccess(user.getUsername(), "LOGIN", "Passkey", clientIp);
+        return loginCompletion.signIn(user, request, response);
+    }
+
+    @GetMapping("/credentials")
+    public List<PasskeyView> list(Principal principal) {
+        return passkeys.list(currentUser(principal)).stream().map(PasskeyView::of).toList();
+    }
+
+    @PostMapping("/credentials/{id}/remove")
+    public Map<String, String> remove(Principal principal, @PathVariable Long id, @RequestBody Answer body,
+                                      HttpServletRequest request) {
+        User user = currentUser(principal);
+        passwords.require(user, body.password());
+        passkeys.remove(user, id);
+        auditLogService.logSuccess(user.getUsername(), "WEBAUTHN_REMOVE", "Removed a passkey",
+                clientIpResolver.resolve(request));
+        return Map.of("message", "Passkey removed");
+    }
+
+    private User currentUser(Principal principal) {
+        return users.findByUsername(principal.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
     }
 }

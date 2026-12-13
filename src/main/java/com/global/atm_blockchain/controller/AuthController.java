@@ -1,233 +1,252 @@
 package com.global.atm_blockchain.controller;
 
+import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.account.RegistrationService;
+import com.global.atm_blockchain.auth.*;
+import com.global.atm_blockchain.common.ClientIpResolver;
+import com.global.atm_blockchain.config.properties.AppProperties;
+import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
-import com.global.atm_blockchain.security.AuthenticatedEncryptionEngine;
-import com.global.atm_blockchain.security.IpFingerprintService;
-import com.global.atm_blockchain.security.TokenBlacklistService;
-import com.global.atm_blockchain.service.TotpService;
 import com.global.atm_blockchain.util.JwtUtil;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
+import java.math.BigDecimal;
+import java.security.Principal;
+import java.security.SecureRandom;
 import java.util.Map;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    private static final int MAX_USERNAME_LENGTH = 100;
+    private static final int MAX_PHRASE_LENGTH = 100;
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String CSRF_HEADER = "X-Requested-With";
 
-    @Autowired
-    private TotpService totpService;
+    public record Credentials(String username, String password, String confirmPassword,
+                              String totpCode, String recoveryCode) {}
 
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final PasswordConfirmation passwords;
+    private final TwoFactorService twoFactor;
+    private final SessionService sessions;
+    private final RefreshCookies cookies;
+    private final LoginCompletion loginCompletion;
+    private final AntiPhishingPhrases phrases;
+    private final RateLimits limits;
+    private final AuditLogService auditLogService;
+    private final ClientIpResolver clientIpResolver;
+    private final RegistrationService registrationService;
+    private final boolean demoBalances;
 
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    // ─── Layer 5, 6, 7 Integrations ─────────────────────────────
-    @Autowired
-    private TokenBlacklistService tokenBlacklistService;
-
-    @Autowired
-    private IpFingerprintService ipFingerprintService;
-
-    @Autowired
-    private AuditLogService auditLogService;
+    public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                          PasswordConfirmation passwords, TwoFactorService twoFactor, SessionService sessions,
+                          RefreshCookies cookies, LoginCompletion loginCompletion, AntiPhishingPhrases phrases,
+                          RateLimits limits, AuditLogService auditLogService, ClientIpResolver clientIpResolver,
+                          RegistrationService registrationService, AppProperties properties) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.passwords = passwords;
+        this.twoFactor = twoFactor;
+        this.sessions = sessions;
+        this.cookies = cookies;
+        this.loginCompletion = loginCompletion;
+        this.phrases = phrases;
+        this.limits = limits;
+        this.auditLogService = auditLogService;
+        this.clientIpResolver = clientIpResolver;
+        this.registrationService = registrationService;
+        this.demoBalances = properties.features().demoBalances();
+    }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Map<String, String> userData, HttpServletRequest request) {
-        String clientIp = resolveClientIp(request);
-        try {
-            String username = userData.get("username");
-            String password = userData.get("password");
-
-            if (username == null || username.trim().isEmpty() || password == null || password.trim().isEmpty()) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Username and password cannot be empty"));
-            }
-
-            if (userRepository.findByUsername(username).isPresent()) {
-                auditLogService.logFailure(username, "REGISTER", "Duplicate username attempt", clientIp);
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Username already exists!"));
-            }
-
-            User newUser = new User();
-            newUser.setUsername(username);
-            newUser.setPassword(passwordEncoder.encode(password));
-
-            String generatedAccountNumber = String.valueOf((long) (Math.random() * 9000000000L) + 1000000000L);
-            newUser.setAccountNumber(generatedAccountNumber);
-            newUser.setKycVerified(true);
-            newUser.setFiatBalance(15000.00);
-            newUser.setCryptoBalance(2.5);
-
-            userRepository.save(newUser);
-
-            String token = jwtUtil.generateToken(username);
-
-            // Layer 7: Fingerprint new user's IP at registration
-            ipFingerprintService.registerFingerprint(username, clientIp);
-            // Layer 6: Audit log the registration event
-            auditLogService.logSuccess(username, "REGISTER", "Account created | Account#: " + generatedAccountNumber, clientIp);
-
-            return ResponseEntity.ok(Map.of("token", token, "username", username, "message", "Registration successful"));
-        } catch (Exception e) {
-            auditLogService.logFailure("UNKNOWN", "REGISTER", "Server error: " + e.getMessage(), clientIp);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Registration failed: " + e.getMessage()));
+    public Map<String, Object> register(@RequestBody Credentials body, HttpServletRequest request,
+                                        HttpServletResponse response) {
+        String clientIp = clientIpResolver.resolve(request);
+        String username = body.username();
+        PasswordPolicy.requireValidUsername(username);
+        PasswordPolicy.requireAcceptable(username, body.password());
+        if (!body.password().equals(body.confirmPassword())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Passwords do not match");
         }
+        if (userRepository.findByUsername(username).isPresent()) {
+            auditLogService.logFailure(username, "REGISTER", "Duplicate username attempt", clientIp);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Username already exists!");
+        }
+
+        User newUser = new User();
+        newUser.setUsername(username);
+        newUser.setPassword(passwordEncoder.encode(body.password()));
+        newUser.setAccountNumber(String.valueOf(1_000_000_000L + RANDOM.nextLong(9_000_000_000L)));
+        newUser.setKycVerified(true);
+        newUser.setAntiPhishingPhrase(phrases.derived(username));
+        Map<CurrencyCode, BigDecimal> openingBalances = demoBalances
+                ? Map.of(CurrencyCode.USD, new BigDecimal("15000.00"), CurrencyCode.ETH, new BigDecimal("2.5"))
+                : Map.of();
+        try {
+            registrationService.register(newUser, openingBalances);
+        } catch (DataIntegrityViolationException e) {
+            // Someone else took the name between the check above and the insert
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Username already exists!");
+        }
+
+        auditLogService.logSuccess(username, "REGISTER", "Account created", clientIp);
+        return loginCompletion.signIn(newUser, request, response);
+    }
+
+    /** Asked before the password is typed: a genuine site can show the user's phrase. */
+    @PostMapping("/precheck")
+    public Map<String, String> precheck(@RequestBody Map<String, String> body) {
+        String username = body.get("username");
+        if (username == null || username.isBlank() || username.length() > MAX_USERNAME_LENGTH) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Username is required");
+        }
+        return Map.of("antiPhishingPhrase",
+                userRepository.findByUsername(username).map(phrases::of).orElseGet(() -> phrases.derived(username)));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, String> credentials, HttpServletRequest request) {
-        String clientIp = resolveClientIp(request);
-        try {
-            String username = credentials.get("username");
-            String password = credentials.get("password");
-            String totpCodeStr = credentials.get("totpCode");
-
-            if (username == null || password == null) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(Map.of("message", "Username and password are required"));
-            }
-
-            Optional<User> userOpt = userRepository.findByUsername(username);
-
-            if (userOpt.isPresent() && passwordEncoder.matches(password, userOpt.get().getPassword())) {
-                User user = userOpt.get();
-
-                // Layer 8: TOTP Gate
-                if (Boolean.TRUE.equals(user.getTotpEnabled())) {
-                    if (totpCodeStr == null || totpCodeStr.trim().isEmpty()) {
-                        // Return 202 Accepted to tell frontend we need the TOTP code
-                        return ResponseEntity.status(HttpStatus.ACCEPTED)
-                                .body(Map.of("requiresTotp", true, "message", "TOTP code required"));
-                    }
-
-                    try {
-                        int totpCode = Integer.parseInt(totpCodeStr);
-                        String rawSecret = user.getTotpSecret();
-                        if (!totpService.verifyCode(rawSecret, totpCode)) {
-                            auditLogService.logFailure(username, "LOGIN_FAILED", "Invalid TOTP code from IP: " + clientIp, clientIp);
-                            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                    .body(Map.of("message", "Invalid TOTP code"));
-                        }
-                    } catch (Exception e) {
-                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                .body(Map.of("message", "Invalid TOTP format"));
-                    }
-                }
-
-                String token = jwtUtil.generateToken(username);
-
-                // Layer 7: Fingerprint the IP this token was issued from
-                ipFingerprintService.registerFingerprint(username, clientIp);
-                // Layer 6: Audit log successful login
-                auditLogService.logSuccess(username, "LOGIN", "Authenticated from IP: " + clientIp + (Boolean.TRUE.equals(user.getTotpEnabled()) ? " (with TOTP)" : ""), clientIp);
-
-                // Build enriched response
-                Map<String, Object> responseBody = new HashMap<>();
-                responseBody.put("token", token);
-                responseBody.put("username", username);
-                responseBody.put("status", "success");
-                responseBody.put("antiPhishingPhrase",
-                        user.getAntiPhishingPhrase() != null ? user.getAntiPhishingPhrase() : "");
-                responseBody.put("totpEnabled",
-                        user.getTotpEnabled() != null ? user.getTotpEnabled() : false);
-
-                return ResponseEntity.ok(responseBody);
-            } else {
-                // Layer 6: Audit log failed login attempt (credential stuffing detection)
-                auditLogService.logFailure(username != null ? username : "UNKNOWN",
-                        "LOGIN_FAILED", "Invalid credentials from IP: " + clientIp, clientIp);
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("message", "Invalid Credentials"));
-            }
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Login failed: " + e.getMessage()));
+    public ResponseEntity<Map<String, Object>> login(@RequestBody Credentials body, HttpServletRequest request,
+                                                     HttpServletResponse response) {
+        String clientIp = clientIpResolver.resolve(request);
+        String username = body.username();
+        if (username == null || username.length() > MAX_USERNAME_LENGTH || body.password() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Username and password are required");
         }
+        limits.beginLogin(username);
+
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (!passwords.matches(user, body.password())) {
+            auditLogService.logFailure(username, "LOGIN_FAILED", "Invalid credentials", clientIp);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid Credentials");
+        }
+
+        boolean secondFactor = Boolean.TRUE.equals(user.getTotpEnabled());
+        boolean recovered = false;
+        if (secondFactor) {
+            if (isBlank(body.totpCode()) && isBlank(body.recoveryCode())) {
+                limits.loginSucceeded(username); // nothing wrong was submitted
+                // 202 Accepted tells the frontend that a code is needed
+                return ResponseEntity.status(HttpStatus.ACCEPTED)
+                        .body(Map.of("requiresTotp", true, "message", "Authenticator code required"));
+            }
+            recovered = !isBlank(body.recoveryCode());
+            boolean accepted = recovered
+                    ? twoFactor.acceptRecoveryCode(user, body.recoveryCode())
+                    : twoFactor.acceptCode(user, body.totpCode());
+            if (!accepted) {
+                auditLogService.logFailure(user.getUsername(), "LOGIN_FAILED", "Invalid second factor", clientIp);
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or already used code");
+            }
+        }
+
+        limits.loginSucceeded(username);
+        String method = secondFactor
+                ? (recovered ? "Password and recovery code" : "Password and authenticator code")
+                : "Password";
+        auditLogService.logSuccess(user.getUsername(), "LOGIN", method, clientIp);
+        return ResponseEntity.ok(loginCompletion.signIn(user, request, response));
     }
 
-    /**
-     * Layer 5: Logout endpoint — revokes the JWT immediately so it cannot be replayed.
-     */
+    /** A new access token from the refresh cookie, which is replaced at the same time. */
+    @PostMapping("/refresh")
+    public Map<String, Object> refresh(HttpServletRequest request, HttpServletResponse response) {
+        requireScriptRequest(request);
+        String token = cookies.read(request)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, SessionService.ENDED));
+        SessionService.Issued issued = sessions.refresh(token, clientIpResolver.resolve(request));
+        if (issued.refreshToken() != null) {
+            cookies.write(response, issued.refreshToken(), issued.sessionExpires());
+        }
+        return loginCompletion.body(issued.accessToken(), issued.user());
+    }
+
+    /** Ends this session. Works with the cookie alone, so an expired access token does not matter. */
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            HttpServletRequest request) {
-        String clientIp = resolveClientIp(request);
-        try {
-            if (authHeader != null) {
-                String username = "UNKNOWN";
-                try {
-                    username = jwtUtil.extractUsername(authHeader.substring(7));
-                } catch (Exception ignored) {}
-
-                // Layer 5: Blacklist the token immediately
-                tokenBlacklistService.revokeToken(authHeader);
-                // Layer 7: Clear the IP fingerprint
-                ipFingerprintService.clearFingerprint(username);
-                // Layer 6: Audit the logout
-                auditLogService.logSuccess(username, "LOGOUT", "Token revoked", clientIp);
-            }
-            return ResponseEntity.ok(Map.of("message", "Logged out securely. Token has been revoked."));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Logout error: " + e.getMessage()));
+    public Map<String, String> logout(Authentication authentication, HttpServletRequest request,
+                                      HttpServletResponse response) {
+        requireScriptRequest(request);
+        String clientIp = clientIpResolver.resolve(request);
+        cookies.read(request).flatMap(sessions::revokeByRefreshToken)
+                .ifPresent(username -> auditLogService.logSuccess(username, "LOGOUT", "Session ended", clientIp));
+        if (authentication != null && authentication.getDetails() instanceof JwtUtil.AccessClaims claims) {
+            sessions.revoke(claims.sessionId());
         }
+        cookies.clear(response);
+        return Map.of("message", "Logged out");
     }
 
-    private String resolveClientIp(HttpServletRequest request) {
-        String[] headers = {"X-Forwarded-For", "X-Real-IP", "Proxy-Client-IP"};
-        for (String header : headers) {
-            String ip = request.getHeader(header);
-            if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
-                return ip.split(",")[0].trim();
-            }
-        }
-        return request.getRemoteAddr();
+    @PostMapping("/logout-all")
+    public Map<String, Object> logoutEverywhere(Principal principal, HttpServletRequest request,
+                                                HttpServletResponse response) {
+        User user = currentUser(principal);
+        int ended = sessions.revokeAll(user.getId());
+        cookies.clear(response);
+        auditLogService.logSuccess(user.getUsername(), "LOGOUT_ALL", "Ended " + ended + " sessions",
+                clientIpResolver.resolve(request));
+        return Map.of("message", "Signed out everywhere", "sessions", ended);
     }
 
-    /**
-     * Set or update the user's anti-phishing phrase.
-     * PUT /api/auth/anti-phishing
-     * Body: { "phrase": "MySecretWord" }
-     */
+    /** Unlocks the screen: the password, or an authenticator code if two-factor is on. */
+    @PostMapping("/step-up")
+    public Map<String, Boolean> stepUp(Principal principal, @RequestBody Credentials body) {
+        User user = currentUser(principal);
+        if (!isBlank(body.password())) {
+            passwords.require(user, body.password());
+        } else {
+            limits.beginConfirmation(user.getUsername());
+            if (!Boolean.TRUE.equals(user.getTotpEnabled()) || !twoFactor.acceptCode(user, body.totpCode())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Invalid or already used code");
+            }
+            limits.confirmationSucceeded(user.getUsername());
+        }
+        return Map.of("confirmed", true);
+    }
+
+    /** Set or update the user's anti-phishing phrase. Body: { "phrase": "MySecretWord" } */
     @PutMapping("/anti-phishing")
-    public ResponseEntity<?> setAntiPhishingPhrase(@RequestBody Map<String, String> body) {
-        try {
-            String username = SecurityContextHolder.getContext().getAuthentication().getName();
-            String phrase = body.get("phrase");
-            if (phrase == null || phrase.trim().isEmpty()) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Phrase cannot be empty"));
-            }
-            Optional<User> userOpt = userRepository.findByUsername(username);
-            if (userOpt.isEmpty()) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
-            }
-            User user = userOpt.get();
-            user.setAntiPhishingPhrase(phrase.trim());
-            userRepository.save(user);
-            auditLogService.logSuccess(username, "ANTI_PHISHING_SET", "Phrase updated", "system");
-            return ResponseEntity.ok(Map.of("message", "Anti-phishing phrase updated successfully"));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Failed to update phrase: " + e.getMessage()));
+    public Map<String, String> setAntiPhishingPhrase(Principal principal, @RequestBody Map<String, String> body) {
+        String phrase = body.get("phrase");
+        if (phrase == null || phrase.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Phrase cannot be empty");
         }
+        if (phrase.trim().length() > MAX_PHRASE_LENGTH) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Phrase must be at most 100 characters");
+        }
+        User user = currentUser(principal);
+        user.setAntiPhishingPhrase(phrase.trim());
+        userRepository.save(user);
+        auditLogService.logSuccess(user.getUsername(), "ANTI_PHISHING_SET", "Phrase updated", "system");
+        return Map.of("message", "Anti-phishing phrase updated successfully");
+    }
+
+    private User currentUser(Principal principal) {
+        return userRepository.findByUsername(principal.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    /*
+     * The refresh cookie is sent by the browser on its own. Another site cannot add a
+     * custom header without passing the CORS check, so requiring one blocks forged requests.
+     */
+    private static void requireScriptRequest(HttpServletRequest request) {
+        if (request.getHeader(CSRF_HEADER) == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Missing " + CSRF_HEADER + " header");
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

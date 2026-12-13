@@ -1,13 +1,17 @@
-# Stage 1: Build the application using Maven
-FROM maven:3.9.4-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
 COPY src ./src
-RUN mvn clean package -DskipTests
+# The cache keeps downloaded dependencies between builds on the same machine
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q clean package -DskipTests
 
-# Stage 2: Run the application using a lightweight JDK
 FROM eclipse-temurin:21-jre-alpine
+RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
-EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+USER app
+# PORT overrides it (Render sets one)
+EXPOSE 8081
+HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=5 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-8081}/" || exit 1
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

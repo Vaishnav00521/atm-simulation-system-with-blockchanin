@@ -1,0 +1,45 @@
+# Render blueprint for the API. Values marked sync: false are entered in the dashboard
+# and never stored here. The frontend is deployed by Vercel (see vercel.json).
+# No plan is named, so check which one Render picks before creating a new service.
+services:
+  - type: web
+    name: global-atm-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    # Keep it to one instance: rate limits and pending challenges are held in memory
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # The MySQL database
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Secrets. VAULT_AES_KEY must be the key existing rows were encrypted with.
+      - key: JWT_SECRET
+        sync: false
+      - key: VAULT_AES_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # The frontend's address, for CORS, cookies and passkeys
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: WEBAUTHN_RP_ID
+        sync: false
+      - key: WEBAUTHN_ORIGINS
+        sync: false
+      # On-chain withdrawals on Sepolia: off until the contract is deployed
+      - key: ONCHAIN_ENABLED
+        value: "false"
+      - key: WEB3_RPC_URL
+        sync: false
+      - key: ETH_CONTRACT_ADDRESS
+        sync: false
+      - key: ETH_PRIVATE_KEY
+        sync: false

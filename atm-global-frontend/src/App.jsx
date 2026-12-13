@@ -1,59 +1,66 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { 
   LogOut, LayoutDashboard, Wallet as WalletIcon, Activity, 
   Settings as SettingsIcon, Menu, X, ShieldCheck, FileText, Eye, EyeOff, Globe, ClipboardList
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
 import './i18n';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Wallet from './pages/Wallet';
-import Network from './pages/Network';
-import Contracts from './pages/Contracts';
-import Settings from './pages/Settings';
-import LisaAI from './components/LisaAI';
 import AntiPhishingBanner from './components/AntiPhishingBanner';
+import BusinessAppLink from './components/BusinessAppLink';
 import IdleCountdownModal from './components/IdleCountdownModal';
-import AccountActivity from './pages/AccountActivity';
-import ScheduledTransactions from './pages/ScheduledTransactions';
 import LanguageSelector from './components/LanguageSelector';
 import { useIdleTimeout } from './hooks/useIdleTimeout';
+import { useLiveUpdates } from './hooks/useLiveUpdates';
+import { useAuth } from './auth/context';
+import { GlobalContext, useGlobal } from './global';
 
-const GlobalContext = createContext();
-export const useGlobal = () => useContext(GlobalContext);
+
+// Each screen is downloaded when it is first opened
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Wallet = lazy(() => import('./pages/Wallet'));
+const Network = lazy(() => import('./pages/Network'));
+const Contracts = lazy(() => import('./pages/Contracts'));
+const Settings = lazy(() => import('./pages/Settings'));
+const AccountActivity = lazy(() => import('./pages/AccountActivity'));
+const ScheduledTransactions = lazy(() => import('./pages/ScheduledTransactions'));
+const LisaAI = lazy(() => import('./components/LisaAI'));
+
+const Spinner = () => (
+  <div className="flex h-full items-center justify-center" role="status" aria-label="Loading">
+    <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 const ProtectedRoute = ({ children }) => {
-  const token = localStorage.getItem('fintech_jwt');
-  if (!token) return <Navigate to="/login" replace />;
+  const { isAuthenticated, restoring } = useAuth();
+  if (restoring) return <Spinner />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
   return children;
 };
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
   const { privacyMode, setPrivacyMode } = useGlobal();
   const location = useLocation();
-  const currentUsername = localStorage.getItem('fintech_username') || 'Guest';
+  const { user, logout } = useAuth();
+  const { t } = useTranslation();
+  const currentUsername = user?.username || 'Guest';
   
   const displayUsername = privacyMode && currentUsername.length > 2 
     ? `${currentUsername[0]}********${currentUsername[currentUsername.length - 1]}`
     : currentUsername;
   
-  const handleLogout = () => {
-    localStorage.removeItem('fintech_jwt');
-    localStorage.removeItem('fintech_username');
-    localStorage.removeItem('anti_phishing_phrase');
-    window.location.href = '/login';
-  };
-
   if (location.pathname === '/login') return null;
 
   const navItems = [
-    { path: '/dashboard', icon: <LayoutDashboard size={20} />, label: 'Trading Terminal' },
-    { path: '/wallet', icon: <WalletIcon size={20} />, label: 'Web3 Vault' },
-    { path: '/network', icon: <Activity size={20} />, label: 'Node Status' },
-    { path: '/contracts', icon: <FileText size={20} />, label: 'Smart Contracts' },
-    { path: '/schedules', icon: <Globe size={20} />, label: 'Liquidity Routes' },
-    { path: '/activity', icon: <ClipboardList size={20} />, label: 'Account Activity' },
+    { path: '/dashboard', icon: <LayoutDashboard size={20} />, label: t('nav.dashboard') },
+    { path: '/wallet', icon: <WalletIcon size={20} />, label: t('nav.wallet') },
+    { path: '/network', icon: <Activity size={20} />, label: t('nav.network') },
+    { path: '/contracts', icon: <FileText size={20} />, label: t('nav.contracts') },
+    { path: '/schedules', icon: <Globe size={20} />, label: t('nav.schedules') },
+    { path: '/activity', icon: <ClipboardList size={20} />, label: t('nav.activity') },
   ];
 
   return (
@@ -63,21 +70,23 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
       </AnimatePresence>
 
       <motion.nav className={`fixed lg:static top-0 left-0 h-screen w-72 bg-zinc-950 border-r border-zinc-800 flex flex-col z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <div className="p-6 flex items-center justify-between border-b border-zinc-800/50">
+        <div className="px-6 py-4 flex items-center justify-between border-b border-zinc-800/50">
           <div>
             <h1 className="text-2xl font-black text-white tracking-widest flex items-center gap-2">GLOBAL<span className="text-emerald-500">ATM</span></h1>
-            <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold mt-1 flex items-center gap-1.5"><ShieldCheck size={12} className="text-emerald-500" /> Enterprise Secured</p>
+            <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold mt-1 flex items-center gap-1.5"><ShieldCheck size={12} className="text-emerald-500" /> Demo bank</p>
           </div>
           <button onClick={() => setIsOpen(false)} className="lg:hidden text-zinc-400 hover:text-white p-2 bg-zinc-900 rounded-lg"><X size={20} /></button>
         </div>
 
-        <div className="flex-1 px-4 py-8 space-y-3 overflow-y-auto hide-scrollbar">
-          <p className="text-xs font-bold text-zinc-600 uppercase tracking-widest px-4 mb-2">Main Menu</p>
+        <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar">
+        <div className="px-4 py-4 space-y-1">
+          <p className="text-xs font-bold text-zinc-600 uppercase tracking-widest px-4 mb-2">{t('nav.menu')}</p>
           {navItems.map((item) => (
-            <Link key={item.path} to={item.path} onClick={() => setIsOpen(false)} className={`flex items-center gap-4 px-4 py-3.5 rounded-xl text-sm font-bold transition-all ${location.pathname === item.path ? 'bg-emerald-500/10 text-emerald-400 border-l-2 border-emerald-500 shadow-inner' : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'}`}>
+            <Link key={item.path} to={item.path} onClick={() => setIsOpen(false)} className={`flex items-center gap-4 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${location.pathname === item.path ? 'bg-emerald-500/10 text-emerald-400 border-l-2 border-emerald-500 shadow-inner' : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'}`}>
               {item.icon} {item.label}
             </Link>
           ))}
+          <div className="pt-2"><BusinessAppLink /></div>
         </div>
 
         {/* Anti-Phishing Banner */}
@@ -85,13 +94,14 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 
         {/* Language Selector */}
         <LanguageSelector />
+        </div>
 
-        <div className="p-6 border-t border-zinc-800 bg-black/50 space-y-3">
-          <div className="flex items-center gap-3 mb-6 p-3 bg-zinc-900 border border-zinc-800 rounded-xl">
+        <div className="p-4 border-t border-zinc-800 bg-black/50 space-y-1">
+          <div className="flex items-center gap-3 mb-2 p-3 bg-zinc-900 border border-zinc-800 rounded-xl">
             <div className="w-10 h-10 rounded-lg bg-emerald-600 flex items-center justify-center font-bold text-white uppercase shadow-inner">{currentUsername.charAt(0)}</div>
             <div className="overflow-hidden flex-1">
               <p className="text-sm font-bold text-white truncate">{displayUsername}</p>
-              <p className="text-xs text-zinc-500 font-mono">Node Operator</p>
+              <p className="text-xs text-zinc-500 font-mono">Account holder</p>
             </div>
             <button 
               onClick={() => setPrivacyMode(!privacyMode)} 
@@ -103,10 +113,10 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
           </div>
 
           {/* 🔴 Now a functional link */}
-          <Link to="/settings" onClick={() => setIsOpen(false)} className={`flex w-full items-center gap-3 px-4 py-3 text-sm font-bold transition-all rounded-xl ${location.pathname === '/settings' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'text-zinc-500 hover:text-white hover:bg-zinc-900'}`}>
-            <SettingsIcon size={20} /> System Settings
+          <Link to="/settings" onClick={() => setIsOpen(false)} className={`flex w-full items-center gap-3 px-4 py-2.5 text-sm font-bold transition-all rounded-xl ${location.pathname === '/settings' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'text-zinc-500 hover:text-white hover:bg-zinc-900'}`}>
+            <SettingsIcon size={20} /> {t('nav.settings')}
           </Link>
-          <button onClick={handleLogout} className="flex w-full items-center gap-3 px-4 py-3 text-sm font-bold text-red-500 hover:bg-red-500/10 rounded-xl transition-all"><LogOut size={20} /> Terminate Session</button>
+          <button onClick={logout} className="flex w-full items-center gap-3 px-4 py-2.5 text-sm font-bold text-red-500 hover:bg-red-500/10 rounded-xl transition-all"><LogOut size={20} /> {t('nav.signOut')}</button>
         </div>
       </motion.nav>
     </>
@@ -114,32 +124,15 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 };
 
 const App = () => {
-  const [aiChatOpen, setAiChatOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [privacyMode, setPrivacyMode] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(!!localStorage.getItem('fintech_jwt'));
+  const { isAuthenticated, logout } = useAuth();
 
-  const { showCountdown, countdown, resetTimer } = useIdleTimeout(isAuthenticated);
-
-  // Update auth state on mount and when local storage might change
-  useEffect(() => {
-    const handleStorageChange = () => {
-      setIsAuthenticated(!!localStorage.getItem('fintech_jwt'));
-    };
-    window.addEventListener('storage', handleStorageChange);
-    
-    // Also set up an interval as a fallback since same-window localStorage changes 
-    // don't always fire the 'storage' event.
-    const interval = setInterval(handleStorageChange, 1000);
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      clearInterval(interval);
-    };
-  }, []);
+  const { showCountdown, countdown, resetTimer } = useIdleTimeout(isAuthenticated, logout);
+  const live = useLiveUpdates(isAuthenticated);
 
   return (
-    <GlobalContext.Provider value={{ aiChatOpen, setAiChatOpen, isAuthenticated, setIsAuthenticated, privacyMode, setPrivacyMode }}>
+    <GlobalContext.Provider value={{ privacyMode, setPrivacyMode, live }}>
       <Router>
         <div className="min-h-screen bg-black text-zinc-200 selection:bg-emerald-500/30 font-sans flex overflow-hidden">
           <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
@@ -147,10 +140,11 @@ const App = () => {
           <div className="flex-1 flex flex-col h-screen overflow-hidden">
             <div className="lg:hidden bg-zinc-950 border-b border-zinc-800 p-4 flex justify-between items-center z-30 shadow-md">
                <h1 className="text-lg font-black text-white tracking-widest flex items-center gap-1">GLOBAL<span className="text-emerald-500">ATM</span></h1>
-               <button onClick={() => setSidebarOpen(true)} className="text-zinc-400 p-2 bg-zinc-900 rounded-lg"><Menu size={20} /></button>
+               {isAuthenticated && <button onClick={() => setSidebarOpen(true)} aria-label="Open menu" className="text-zinc-400 p-2 bg-zinc-900 rounded-lg"><Menu size={20} /></button>}
             </div>
 
             <main className="flex-1 overflow-y-auto custom-scrollbar relative">
+              <Suspense fallback={<Spinner />}>
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
@@ -162,10 +156,11 @@ const App = () => {
                 <Route path="/activity" element={<ProtectedRoute><AccountActivity /></ProtectedRoute>} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
+              </Suspense>
             </main>
           </div>
 
-          {isAuthenticated && <LisaAI />}
+          {isAuthenticated && <Suspense fallback={null}><LisaAI /></Suspense>}
         </div>
       </Router>
 

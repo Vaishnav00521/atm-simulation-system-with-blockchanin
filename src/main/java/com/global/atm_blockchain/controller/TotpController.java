@@ -1,97 +1,68 @@
 package com.global.atm_blockchain.controller;
 
+import com.global.atm_blockchain.auth.TwoFactorService;
+import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
-import com.global.atm_blockchain.security.AuthenticatedEncryptionEngine;
 import com.global.atm_blockchain.service.TotpService;
-import com.global.atm_blockchain.util.JwtUtil;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
+import java.security.Principal;
 import java.util.Map;
-import java.util.Optional;
 
-/**
- * TotpController — Handles TOTP 2FA setup and verification.
- */
+/** Two-factor authentication with an authenticator app. */
 @RestController
 @RequestMapping("/api/totp")
 public class TotpController {
 
-    @Autowired
-    private TotpService totpService;
+    public record Proof(String password, String code) {}
 
-    @Autowired
-    private UserRepository userRepository;
+    private final TwoFactorService twoFactor;
+    private final TotpService totpService;
+    private final UserRepository userRepository;
 
-
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    /**
-     * Step 1: Generate a new secret and return the QR code URI.
-     * Note: This does not enable TOTP yet. The user must verify a code first.
-     */
-    @GetMapping("/setup")
-    public ResponseEntity<Map<String, Object>> setupTotp(@RequestHeader("Authorization") String tokenHeader) throws Exception {
-        String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-        Optional<User> userOpt = userRepository.findByUsername(username);
-
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(404).body(Map.of("error", true, "message", "User not found"));
-        }
-
-        String rawSecret = totpService.generateSecret();
-        String qrUri = totpService.getQrCodeUri(username, rawSecret);
-
-        // The @Convert annotation on totpSecret handles encryption automatically
-        User user = userOpt.get();
-        user.setTotpSecret(rawSecret);
-        user.setTotpEnabled(false);
-        userRepository.save(user);
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("secret", rawSecret);
-        response.put("qrUri", qrUri);
-        return ResponseEntity.ok(response);
+    public TotpController(TwoFactorService twoFactor, TotpService totpService, UserRepository userRepository) {
+        this.twoFactor = twoFactor;
+        this.totpService = totpService;
+        this.userRepository = userRepository;
     }
 
-    /**
-     * Step 2: Verify the first code to finalize and enable TOTP.
-     */
+    @GetMapping("/status")
+    public Map<String, Object> status(Principal principal) {
+        User user = currentUser(principal);
+        return Map.of("enabled", Boolean.TRUE.equals(user.getTotpEnabled()),
+                "recoveryCodesLeft", twoFactor.recoveryCodesLeft(user));
+    }
+
+    /** Step 1: a new secret and its QR code URI. Nothing is switched on yet. */
+    @PostMapping("/setup")
+    public Map<String, String> setup(Principal principal, @RequestBody Proof proof) {
+        User user = currentUser(principal);
+        String secret = twoFactor.beginSetup(user, proof.password());
+        return Map.of("secret", secret, "qrUri", totpService.getQrCodeUri(user.getUsername(), secret));
+    }
+
+    /** Step 2: a first code proves the app has the secret. The recovery codes are shown only here. */
     @PostMapping("/verify-setup")
-    public ResponseEntity<Map<String, Object>> verifySetup(
-            @RequestHeader("Authorization") String tokenHeader,
-            @RequestBody Map<String, Integer> payload) throws Exception {
+    public Map<String, Object> verifySetup(Principal principal, @RequestBody Proof proof) {
+        return Map.of("success", true, "recoveryCodes", twoFactor.enable(currentUser(principal), proof.code()));
+    }
 
-        String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-        Integer code = payload.get("code");
+    @PostMapping("/disable")
+    public Map<String, Boolean> disable(Principal principal, @RequestBody Proof proof) {
+        twoFactor.disable(currentUser(principal), proof.password(), proof.code());
+        return Map.of("success", true);
+    }
 
-        if (code == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", true, "message", "Code required"));
-        }
+    @PostMapping("/recovery-codes")
+    public Map<String, Object> recoveryCodes(Principal principal, @RequestBody Proof proof) {
+        return Map.of("recoveryCodes",
+                twoFactor.regenerateRecoveryCodes(currentUser(principal), proof.password(), proof.code()));
+    }
 
-        Optional<User> userOpt = userRepository.findByUsername(username);
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(404).body(Map.of("error", true, "message", "User not found"));
-        }
-
-        User user = userOpt.get();
-        if (user.getTotpSecret() == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", true, "message", "TOTP not configured"));
-        }
-
-        String rawSecret = user.getTotpSecret(); // Automatically decrypted by JPA
-        boolean isValid = totpService.verifyCode(rawSecret, code);
-
-        if (isValid) {
-            user.setTotpEnabled(true);
-            userRepository.save(user);
-            return ResponseEntity.ok(Map.of("success", true, "message", "TOTP enabled successfully"));
-        } else {
-            return ResponseEntity.status(401).body(Map.of("error", true, "message", "Invalid verification code"));
-        }
+    private User currentUser(Principal principal) {
+        return userRepository.findByUsername(principal.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
     }
 }

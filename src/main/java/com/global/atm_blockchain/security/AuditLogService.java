@@ -1,7 +1,6 @@
 package com.global.atm_blockchain.security;
 
 import com.global.atm_blockchain.repository.AuditEventRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -11,8 +10,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuditLogService {
 
-    @Autowired
-    private AuditEventRepository auditEventRepository;
+    private final AuditEventRepository auditEventRepository;
+
+    public AuditLogService(AuditEventRepository auditEventRepository) {
+        this.auditEventRepository = auditEventRepository;
+    }
 
     public void log(String username, String action, String detail, String ipAddress, String outcome) {
         AuditEvent event = new AuditEvent(username, action, detail, ipAddress, outcome);

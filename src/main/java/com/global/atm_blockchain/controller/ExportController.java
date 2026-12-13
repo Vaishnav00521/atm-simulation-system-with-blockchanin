@@ -1,18 +1,24 @@
 package com.global.atm_blockchain.controller;
 
+import com.global.atm_blockchain.export.StatementCsv;
+import java.nio.charset.StandardCharsets;
+import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.Transaction;
 import com.global.atm_blockchain.repository.TransactionRepository;
 import com.global.atm_blockchain.security.AuditLogService;
 import com.global.atm_blockchain.service.PdfReceiptService;
-import com.global.atm_blockchain.util.JwtUtil;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
+import java.security.Principal;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * ExportController — Handles exporting transaction data to CSV or PDF formats.
@@ -21,103 +27,62 @@ import java.util.Optional;
 @RequestMapping("/api/export")
 public class ExportController {
 
-    @Autowired
-    private TransactionRepository transactionRepository;
+    private final TransactionRepository transactionRepository;
+    private final PdfReceiptService pdfReceiptService;
+    private final AuditLogService auditLogService;
+    private final StatementCsv statementCsv;
 
-    @Autowired
-    private PdfReceiptService pdfReceiptService;
+    public ExportController(TransactionRepository transactionRepository, PdfReceiptService pdfReceiptService,
+                            AuditLogService auditLogService, StatementCsv statementCsv) {
+        this.transactionRepository = transactionRepository;
+        this.pdfReceiptService = pdfReceiptService;
+        this.auditLogService = auditLogService;
+        this.statementCsv = statementCsv;
+    }
 
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    @Autowired
-    private AuditLogService auditLogService;
-
-    /**
-     * Export all user transactions as CSV (Tax Export)
-     */
+    /** Export all user transactions as CSV (Tax Export) */
     @GetMapping("/transactions/csv")
-    public ResponseEntity<String> exportTransactionsCsv(@RequestHeader("Authorization") String tokenHeader) {
-        String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-        List<Transaction> transactions = transactionRepository.findByUser_UsernameOrderByTimestampDesc(username);
-
-        StringBuilder csv = new StringBuilder();
-        csv.append("ID,Type,Amount_ETH,Status,Blockchain_Hash,Timestamp\n");
-
-        for (Transaction tx : transactions) {
-            csv.append(tx.getId()).append(",");
-            csv.append(tx.getType()).append(",");
-            csv.append(tx.getAmount()).append(",");
-            csv.append(tx.getStatus()).append(",");
-            csv.append(tx.getTxHash() != null ? tx.getTxHash() : "None").append(",");
-            csv.append(tx.getTimestamp()).append("\n");
-        }
+    public ResponseEntity<String> exportTransactionsCsv(Principal principal) {
+        String username = principal.getName();
+        List<Transaction> transactions = transactionRepository.findByUser_UsernameOrderByTimestampDescIdDesc(username);
 
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"tax_export.csv\"");
-        headers.setContentType(MediaType.TEXT_PLAIN);
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
 
         auditLogService.logSuccess(username, "TAX_EXPORT", "Exported " + transactions.size() + " records to CSV", "system");
 
-        return ResponseEntity.ok()
-                .headers(headers)
-                .body(csv.toString());
+        return ResponseEntity.ok().headers(headers).body(statementCsv.write(transactions));
     }
 
-    /**
-     * Download a PDF receipt for a specific transaction
-     */
+    /** Download a PDF receipt for a specific transaction */
     @GetMapping("/receipt/pdf/{id}")
-    public ResponseEntity<byte[]> downloadPdfReceipt(
-            @RequestHeader("Authorization") String tokenHeader,
-            @PathVariable Long id) {
-        
-        String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-        Optional<Transaction> txOpt = transactionRepository.findById(id);
+    public ResponseEntity<byte[]> downloadPdfReceipt(Principal principal, @PathVariable Long id) throws IOException {
+        String username = principal.getName();
+        // Someone else's transaction looks the same as a missing one
+        Transaction transaction = transactionRepository.findByIdAndUser_Username(id, username)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Transaction not found"));
 
-        if (txOpt.isEmpty() || !txOpt.get().getUser().getUsername().equals(username)) {
-            return ResponseEntity.notFound().build();
-        }
-
-        try {
-            byte[] pdfBytes = pdfReceiptService.generateReceipt(txOpt.get());
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_PDF);
-            headers.setContentDispositionFormData("attachment", "receipt_" + id + ".pdf");
-
-            auditLogService.logSuccess(username, "RECEIPT_DOWNLOAD", "Downloaded PDF receipt for TX " + id, "system");
-
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(pdfBytes);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+        byte[] pdfBytes = pdfReceiptService.generateReceipt(transaction);
+        auditLogService.logSuccess(username, "RECEIPT_DOWNLOAD", "Downloaded PDF receipt for TX " + id, "system");
+        return pdf(pdfBytes, "receipt_" + id + ".pdf");
     }
 
-    /**
-     * Download a PDF statement for all transactions
-     */
+    /** Download a PDF statement for all transactions */
     @GetMapping("/statement/pdf")
-    public ResponseEntity<byte[]> downloadPdfStatement(@RequestHeader("Authorization") String tokenHeader) {
-        String username = jwtUtil.extractUsername(tokenHeader.substring(7));
-        List<Transaction> transactions = transactionRepository.findByUser_UsernameOrderByTimestampDesc(username);
+    public ResponseEntity<byte[]> downloadPdfStatement(Principal principal) throws IOException {
+        String username = principal.getName();
+        List<Transaction> transactions = transactionRepository.findByUser_UsernameOrderByTimestampDescIdDesc(username);
 
-        try {
-            byte[] pdfBytes = pdfReceiptService.generateStatement(transactions);
+        byte[] pdfBytes = pdfReceiptService.generateStatement(transactions);
+        auditLogService.logSuccess(username, "STATEMENT_DOWNLOAD", "Downloaded PDF statement", "system");
+        return pdf(pdfBytes, "statement.pdf");
+    }
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_PDF);
-            headers.setContentDispositionFormData("attachment", "statement.pdf");
-
-            auditLogService.logSuccess(username, "STATEMENT_DOWNLOAD", "Downloaded PDF statement", "system");
-
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(pdfBytes);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+    private static ResponseEntity<byte[]> pdf(byte[] bytes, String filename) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDispositionFormData("attachment", filename);
+        return ResponseEntity.ok().headers(headers).body(bytes);
     }
 }

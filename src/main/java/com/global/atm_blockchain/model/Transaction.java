@@ -14,7 +14,7 @@ public class Transaction {
 
     private String type; // DEPOSIT, WITHDRAW, CRYPTO_TRANSFER
 
-    @Column(precision = 19, scale = 4)
+    @Column(precision = 38, scale = 18)
     private BigDecimal amount;
 
     private LocalDateTime timestamp;
@@ -53,8 +53,8 @@ public class Transaction {
 
     private String currency; // "USD", "EUR", "ETH"
 
-    @Column(precision = 19, scale = 4)
-    private BigDecimal fee;  // The bank makes money here!
+    @Column(precision = 38, scale = 18)
+    private BigDecimal fee;
 
     private String status;   // "SUCCESS", "PENDING", "FAILED"
 
@@ -74,4 +74,22 @@ public class Transaction {
 
     public String getReferenceId() { return referenceId; }
     public void setReferenceId(String referenceId) { this.referenceId = referenceId; }
+
+    // --- Ledger fields ---
+    @Column(length = 3)
+    private String direction; // IN or OUT, seen from the owner
+
+    private String counterparty; // the other user of a transfer
+
+    @Column(name = "idempotency_key", length = 120)
+    private String idempotencyKey;
+
+    public String getDirection() { return direction; }
+    public void setDirection(String direction) { this.direction = direction; }
+
+    public String getCounterparty() { return counterparty; }
+    public void setCounterparty(String counterparty) { this.counterparty = counterparty; }
+
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
 }

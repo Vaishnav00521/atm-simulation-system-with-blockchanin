@@ -1,135 +1,121 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, ArrowDownRight, ShieldAlert, ExternalLink } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { apiFetch } from '../api/apiFetch';
+import { ArrowDownRight, ArrowUpRight, Send, ShieldAlert } from 'lucide-react';
+import { refreshMoney, useBalances, usePaymentPost } from '../api/queries';
+import { download } from '../api/download';
+import { errorMessage } from '../api/errors';
+import { formatAmount } from '../format';
+import { useGlobal } from '../global';
 import DispensingStateMachine from './DispensingStateMachine';
 
+const ACTIONS = {
+  deposit: { label: 'Deposit', icon: ArrowDownRight },
+  withdraw: { label: 'Withdraw', icon: ArrowUpRight },
+  transfer: { label: 'Transfer', icon: Send },
+};
+
+const INPUT = 'bg-black border border-zinc-800 text-white px-4 py-3 rounded-xl focus:outline-none focus:border-emerald-500 w-full font-mono';
+
+/** Deposits, withdrawals and transfers on the bank's ledger. */
 const TransactionPanel = () => {
+  const [action, setAction] = useState('withdraw');
   const [amount, setAmount] = useState('');
-  const [error, setError] = useState(null);
+  const [currency, setCurrency] = useState('USD');
+  const [recipient, setRecipient] = useState('');
+  const [operation, setOperation] = useState(null);
+  const [problem, setProblem] = useState('');
+  const post = usePaymentPost();
+  const balances = useBalances();
+  const { privacyMode } = useGlobal();
 
-  // Dispensing state machine
-  const [dispenserOpen, setDispenserOpen] = useState(false);
-  const [dispenserType, setDispenserType] = useState('WITHDRAW');
-  const [dispenserTxHash, setDispenserTxHash] = useState(null);
-  const [dispenserError, setDispenserError] = useState(null);
-
-  const handleTransaction = async (type) => {
-    if (!amount || isNaN(amount) || amount <= 0) {
-      setError('Please enter a valid ETH amount.');
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!(Number(amount) > 0)) {
+      setProblem('Enter an amount greater than zero.');
       return;
     }
-    setError(null);
-    setDispenserType(type.toUpperCase());
-    setDispenserTxHash(null);
-    setDispenserError(null);
-    setDispenserOpen(true);
-
-    try {
-      const response = await apiFetch('/api/transactions/execute', {
-        method: 'POST',
-        body: JSON.stringify({ type, amount }),
-      });
-      setDispenserTxHash(response.transactionHash);
-      setAmount('');
-    } catch (err) {
-      const errMsg = err.message || 'Network rejected the transaction.';
-      setDispenserError(errMsg);
+    if (action === 'transfer' && !recipient.trim()) {
+      setProblem('Enter the username to transfer to.');
+      return;
     }
+    setProblem('');
+    const id = Date.now();
+    const started = { id, action, title: ACTIONS[action].label, amount: formatAmount(amount, currency) };
+    setOperation({ ...started, status: 'pending' });
+    const body = action === 'transfer'
+      ? { amount, currency, recipient: recipient.trim() }
+      : { amount, currency };
+    try {
+      const transaction = await post(`/api/payments/${action}`, body);
+      setOperation({ ...started, status: 'done', transaction });
+      setAmount('');
+    } catch (error) {
+      setOperation({ ...started, status: 'error', error: errorMessage(error) });
+    }
+    refreshMoney();
   };
 
-  const handleDownloadReceipt = () => {
-    // Placeholder — real receipt download wired in AccountActivity
-    const link = document.createElement('a');
-    link.href = `/api/export/transactions/csv`;
-    link.setAttribute('download', 'transaction_history.csv');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  };
+  const balance = currency === 'ETH' ? balances.data?.cryptoBalance : balances.data?.fiatBalance;
 
   return (
-    <>
-      <div className="bg-zinc-950 border border-zinc-800 p-6 rounded-3xl mt-6 shadow-xl relative overflow-hidden">
-        {/* Background glow */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/5 rounded-full blur-[80px] pointer-events-none" />
+    <section className="bg-zinc-950 border border-zinc-800 p-6 rounded-3xl shadow-xl">
+      <h3 className="font-bold text-white text-xl">Move money</h3>
+      <p className="text-sm text-zinc-500 mt-1 mb-5">
+        Recorded on the bank&apos;s ledger. Available:{' '}
+        <span className="font-mono text-zinc-300">
+          {balance === undefined ? '…' : privacyMode ? '••••' : formatAmount(balance, currency)}
+        </span>
+      </p>
 
-        <div className="relative z-10">
-          <h3 className="font-bold text-white mb-2 text-xl">Smart Contract Execution</h3>
-          <p className="text-sm text-zinc-500 mb-6">Move liquidity directly across the Ethereum Sepolia network.</p>
-
-          {error && (
-            <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-2 text-red-400 text-sm font-bold">
-              <ShieldAlert size={16} /> {error}
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-4 items-center">
-            <div className="relative w-full sm:w-auto">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 font-bold">ETH</span>
-              <input
-                type="number"
-                step="0.001"
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="bg-black border border-zinc-800 text-white pl-14 pr-4 py-3 rounded-xl focus:outline-none focus:border-emerald-500 w-full sm:w-64 font-mono transition-colors"
-              />
-            </div>
-
-            <button
-              onClick={() => handleTransaction('deposit')}
-              className="flex-1 sm:flex-none flex justify-center items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-xl font-bold transition-all shadow-lg shadow-emerald-900/20"
-            >
-              <ArrowDownRight size={20} /> Deposit
-            </button>
-
-            <button
-              onClick={() => handleTransaction('withdraw')}
-              className="flex-1 sm:flex-none flex justify-center items-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-white px-8 py-3 rounded-xl font-bold transition-all"
-            >
-              <ArrowUpRight size={20} /> Withdraw
-            </button>
-          </div>
-
-          {/* Completed tx quicklink */}
-          {dispenserTxHash && !dispenserOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-6 p-4 bg-black border border-emerald-500/20 rounded-xl flex items-center justify-between"
-            >
-              <div>
-                <p className="text-xs font-bold text-emerald-400 uppercase tracking-widest mb-1">Last Transaction</p>
-                <p className="text-xs font-mono text-zinc-500 truncate max-w-xs">{dispenserTxHash}</p>
-              </div>
-              <a
-                href={`https://sepolia.etherscan.io/tx/${dispenserTxHash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-2 rounded-lg transition-colors border border-zinc-800"
-              >
-                Etherscan <ExternalLink size={12} />
-              </a>
-            </motion.div>
-          )}
-        </div>
+      <div className="flex bg-black p-1 rounded-xl border border-zinc-800 mb-4 max-w-md" role="tablist">
+        {Object.entries(ACTIONS).map(([id, { label, icon: Icon }]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={action === id}
+            onClick={() => { setAction(id); setProblem(''); }}
+            className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-bold ${action === id ? 'bg-emerald-600 text-white' : 'text-zinc-500 hover:text-white'}`}
+          >
+            <Icon size={16} /> {label}
+          </button>
+        ))}
       </div>
 
-      {/* Dispensing State Machine */}
-      <DispensingStateMachine
-        isOpen={dispenserOpen}
-        transactionType={dispenserType}
-        amount={amount || '—'}
-        currency="ETH"
-        txHash={dispenserTxHash}
-        error={dispenserError}
-        onClose={() => setDispenserOpen(false)}
-        onDownloadReceipt={handleDownloadReceipt}
-      />
-    </>
+      {problem && (
+        <p role="alert" className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-2 text-red-400 text-sm font-bold">
+          <ShieldAlert size={16} /> {problem}
+        </p>
+      )}
+
+      <form onSubmit={submit} className="flex flex-col lg:flex-row gap-3" noValidate>
+        <input aria-label="Amount" type="number" inputMode="decimal" step="any" min="0" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${INPUT} lg:max-w-xs`} />
+        <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={`${INPUT} lg:max-w-32`}>
+          <option value="USD">USD</option>
+          <option value="ETH">ETH</option>
+        </select>
+        {action === 'transfer' && (
+          <input aria-label="Recipient username" type="text" placeholder="Recipient username" value={recipient} onChange={(e) => setRecipient(e.target.value)} className={`${INPUT} lg:max-w-xs`} autoComplete="off" />
+        )}
+        <button type="submit" disabled={operation?.status === 'pending'} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold">
+          {ACTIONS[action].label} now
+        </button>
+      </form>
+
+      {operation && (
+        <DispensingStateMachine
+          key={operation.id}
+          title={operation.title}
+          amount={operation.amount}
+          status={operation.status}
+          error={operation.error}
+          reference={operation.transaction?.reference}
+          dispenses={operation.action === 'withdraw'}
+          onClose={() => setOperation(null)}
+          onReceipt={() => download(`/api/export/receipt/pdf/${operation.transaction.id}`, `receipt-${operation.transaction.reference}.pdf`)}
+        />
+      )}
+    </section>
   );
 };
 
 export default TransactionPanel;
-

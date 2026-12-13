@@ -1,118 +1,147 @@
 package com.global.atm_blockchain.service;
 
+import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.dto.ScheduleRequest;
+import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.exception.VelocityLimitExceededException;
 import com.global.atm_blockchain.model.ScheduledTransaction;
-import com.global.atm_blockchain.model.Transaction;
 import com.global.atm_blockchain.model.User;
+import com.global.atm_blockchain.payment.PaymentCommand;
+import com.global.atm_blockchain.payment.PaymentService;
+import com.global.atm_blockchain.payment.PaymentType;
 import com.global.atm_blockchain.repository.ScheduledTransactionRepository;
-import com.global.atm_blockchain.repository.TransactionRepository;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.EnableScheduling;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
+import java.util.Optional;
 
 @Service
-@EnableScheduling
 public class ScheduledTransactionService {
 
-    @Autowired
-    private ScheduledTransactionRepository scheduledTransactionRepository;
+    private static final Logger log = LoggerFactory.getLogger(ScheduledTransactionService.class);
 
-    @Autowired
-    private TransactionRepository transactionRepository;
+    private final ScheduledTransactionRepository schedules;
+    private final UserRepository users;
+    private final PaymentService payments;
+    private final AuditLogService auditLogService;
 
-    @Autowired
-    private UserRepository userRepository;
+    public ScheduledTransactionService(ScheduledTransactionRepository schedules, UserRepository users,
+                                       PaymentService payments, AuditLogService auditLogService) {
+        this.schedules = schedules;
+        this.users = users;
+        this.payments = payments;
+        this.auditLogService = auditLogService;
+    }
 
-    @Autowired
-    private AuditLogService auditLogService;
+    public ScheduledTransaction createSchedule(String username, ScheduleRequest request) {
+        User user = users.findByUsername(username)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        CurrencyCode.valueOf(request.currency()).requireValidAmount(request.amount());
+        LocalDateTime firstRun = nextRun(request.cronExpression(), LocalDateTime.now())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
+                        "cronExpression: is not a schedule that will ever run"));
 
-    public ScheduledTransaction createSchedule(String username, ScheduledTransaction request) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        ScheduledTransaction schedule = new ScheduledTransaction();
+        schedule.setUser(user);
+        schedule.setType(request.type());
+        schedule.setCurrency(request.currency());
+        schedule.setAmount(request.amount());
+        schedule.setTargetAddress(PaymentType.valueOf(request.type()) == PaymentType.TRANSFER
+                ? checkedRecipient(request.targetAddress(), user)
+                : null);
+        schedule.setCronExpression(request.cronExpression());
+        schedule.setActive(true);
+        schedule.setNextExecutionTime(firstRun);
 
-        request.setUser(user);
-        request.setActive(true);
-        request.setNextExecutionTime(LocalDateTime.now().plusMinutes(1)); // For testing purposes, execute in 1 minute
-        
-        ScheduledTransaction saved = scheduledTransactionRepository.save(request);
-        auditLogService.logSuccess(username, "SCHEDULE_CREATED", "Created schedule for " + request.getType() + " of " + request.getAmount() + " " + request.getCurrency(), "system");
+        ScheduledTransaction saved = schedules.save(schedule);
+        auditLogService.logSuccess(username, "SCHEDULE_CREATED", "Created schedule for " + request.type()
+                + " of " + request.amount().toPlainString() + " " + request.currency(), "system");
         return saved;
     }
 
     public List<ScheduledTransaction> getUserSchedules(String username) {
-        return scheduledTransactionRepository.findByUser_Username(username);
+        return schedules.findByUser_Username(username);
     }
 
     public void cancelSchedule(String username, Long scheduleId) {
-        ScheduledTransaction st = scheduledTransactionRepository.findById(scheduleId)
-                .orElseThrow(() -> new RuntimeException("Schedule not found"));
-        
-        if (!st.getUser().getUsername().equals(username)) {
-            throw new RuntimeException("Unauthorized to cancel this schedule");
-        }
-        
-        st.setActive(false);
-        scheduledTransactionRepository.save(st);
+        // Someone else's schedule looks the same as a missing one
+        ScheduledTransaction schedule = schedules.findByIdAndUser_Username(scheduleId, username)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Schedule not found"));
+        schedule.setActive(false);
+        schedules.save(schedule);
         auditLogService.logSuccess(username, "SCHEDULE_CANCELLED", "Cancelled schedule ID " + scheduleId, "system");
     }
 
-    /**
-     * Runs every minute to check for due scheduled transactions.
-     * In a real application, this would use a robust job scheduler (like Quartz).
-     */
     @Scheduled(fixedRate = 60000)
     public void executeDueSchedules() {
-        List<ScheduledTransaction> dueTransactions = scheduledTransactionRepository.findByActiveTrue();
-        LocalDateTime now = LocalDateTime.now();
+        executeDueSchedules(LocalDateTime.now());
+    }
 
-        for (ScheduledTransaction st : dueTransactions) {
-            if (st.getNextExecutionTime() != null && !now.isBefore(st.getNextExecutionTime())) {
-                executeTransaction(st);
-                // Update next execution time based on cron - for demo, we just add 1 day
-                st.setNextExecutionTime(now.plusDays(1));
-                scheduledTransactionRepository.save(st);
+    /** Runs everything due at the given time. A missed run happens once, not once per missed slot. */
+    public void executeDueSchedules(LocalDateTime now) {
+        for (ScheduledTransaction schedule : schedules.findDue(now)) {
+            try {
+                run(schedule, now);
+            } catch (RuntimeException e) {
+                // Still due, so it is tried again; the idempotency key stops a double payment
+                log.error("Schedule {} failed and will be retried", schedule.getId(), e);
             }
         }
     }
 
-    private void executeTransaction(ScheduledTransaction st) {
-        User user = st.getUser();
-        BigDecimal amount = st.getAmount();
-
-        if (st.getCurrency().equals("ETH")) {
-            if (user.getCryptoBalance() < amount.doubleValue()) {
-                auditLogService.logFailure(user.getUsername(), "SCHEDULE_FAILED", "Insufficient crypto balance for scheduled transfer", "system");
-                return;
-            }
-            user.setCryptoBalance(user.getCryptoBalance() - amount.doubleValue());
-        } else {
-            if (user.getFiatBalance() < amount.doubleValue()) {
-                auditLogService.logFailure(user.getUsername(), "SCHEDULE_FAILED", "Insufficient fiat balance for scheduled transfer", "system");
-                return;
-            }
-            user.setFiatBalance(user.getFiatBalance() - amount.doubleValue());
+    private void run(ScheduledTransaction schedule, LocalDateTime now) {
+        PaymentCommand payment;
+        LocalDateTime next;
+        try {
+            next = nextRun(schedule.getCronExpression(), now).orElseThrow(IllegalArgumentException::new);
+            payment = new PaymentCommand(schedule.getUser().getUsername(),
+                    PaymentType.valueOf(schedule.getType()),
+                    CurrencyCode.valueOf(schedule.getCurrency()),
+                    schedule.getAmount(),
+                    schedule.getTargetAddress(),
+                    // '/' cannot appear in a client's key, so the two never collide
+                    "schedule/" + schedule.getId() + "/" + schedule.getNextExecutionTime(),
+                    "system");
+        } catch (ApiException | IllegalArgumentException | NullPointerException e) {
+            schedules.deactivate(schedule.getId());
+            auditLogService.logFailure(schedule.getUser().getUsername(), "SCHEDULE_FAILED",
+                    "Schedule " + schedule.getId() + " is not valid and was switched off", "system");
+            return;
         }
 
-        userRepository.save(user);
+        try {
+            payments.execute(payment);
+        } catch (ApiException | VelocityLimitExceededException refused) {
+            // Already in the audit log. This run is skipped; the next one is attempted as usual
+            log.info("Schedule {} was refused: {}", schedule.getId(), refused.getMessage());
+        }
+        schedules.reschedule(schedule.getId(), next);
+    }
 
-        Transaction tx = new Transaction();
-        tx.setUser(user);
-        tx.setType(st.getType());
-        tx.setCurrency(st.getCurrency());
-        tx.setAmount(amount);
-        tx.setFee(BigDecimal.ZERO);
-        tx.setStatus("SUCCESS");
-        tx.setReferenceId("SCH-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        tx.setTxHash("0x" + UUID.randomUUID().toString().replace("-", ""));
+    private static Optional<LocalDateTime> nextRun(String cron, LocalDateTime after) {
+        if (cron == null || !CronExpression.isValidExpression(cron)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "cronExpression: is not a valid schedule");
+        }
+        return Optional.ofNullable(CronExpression.parse(cron).next(after));
+    }
 
-        transactionRepository.save(tx);
-        auditLogService.logSuccess(user.getUsername(), "SCHEDULE_EXECUTED", "Executed scheduled " + st.getType(), "system");
+    private String checkedRecipient(String recipientName, User sender) {
+        if (recipientName == null || recipientName.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "targetAddress: the recipient's username is required");
+        }
+        User recipient = users.findByUsername(recipientName)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recipient not found"));
+        if (recipient.getId().equals(sender.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "You cannot transfer to yourself.");
+        }
+        return recipient.getUsername();
     }
 }

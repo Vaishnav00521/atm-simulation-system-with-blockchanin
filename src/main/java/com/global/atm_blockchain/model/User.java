@@ -1,7 +1,6 @@
 package com.global.atm_blockchain.model;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import com.global.atm_blockchain.security.AuthenticatedEncryptionEngine;
 
 @Entity
@@ -20,8 +19,6 @@ public class User {
 
     private String role = "USER";
 
-    // --- Legacy ATM Engine Fields ---
-    private BigDecimal balance = BigDecimal.ZERO;
     
     @Convert(converter = AuthenticatedEncryptionEngine.class)
     @Column(length = 500) // Encrypted payload is longer than 255 chars
@@ -32,8 +29,6 @@ public class User {
     private Boolean kycVerified = false;
 
     // --- New Web3 Institutional Dashboard Fields ---
-    private Double fiatBalance = 0.0;
-    private Double cryptoBalance = 0.0;
     
     @Convert(converter = AuthenticatedEncryptionEngine.class)
     @Column(length = 500)
@@ -53,17 +48,13 @@ public class User {
     @Column(name = "totp_enabled")
     private Boolean totpEnabled = false;
 
-    // WebAuthn / Passkey
-    @Lob
-    @Column(name = "webauthn_credential_id")
-    private byte[] webauthnCredentialId;
+    // The last accepted authenticator time step; only UserRepository.useTotpStep writes it
+    @Column(name = "totp_last_step", updatable = false)
+    private Long totpLastStep;
 
-    @Lob
-    @Column(name = "webauthn_public_key")
-    private byte[] webauthnPublicKey;
-
-    @Column(name = "webauthn_sign_count")
-    private Long webauthnSignCount = 0L;
+    // The random identifier this user's passkeys are bound to
+    @Column(name = "webauthn_user_handle", length = 64)
+    private byte[] webauthnUserHandle;
 
     // ==========================================
     // EXPLICIT GETTERS AND SETTERS
@@ -81,8 +72,6 @@ public class User {
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
 
-    public BigDecimal getBalance() { return balance; }
-    public void setBalance(BigDecimal balance) { this.balance = balance; }
 
     public String getAccountNumber() { return accountNumber; }
     public void setAccountNumber(String accountNumber) { this.accountNumber = accountNumber; }
@@ -90,11 +79,6 @@ public class User {
     public Boolean getKycVerified() { return kycVerified; }
     public void setKycVerified(Boolean kycVerified) { this.kycVerified = kycVerified; }
 
-    public Double getFiatBalance() { return fiatBalance; }
-    public void setFiatBalance(Double fiatBalance) { this.fiatBalance = fiatBalance; }
-
-    public Double getCryptoBalance() { return cryptoBalance; }
-    public void setCryptoBalance(Double cryptoBalance) { this.cryptoBalance = cryptoBalance; }
 
     public String getWalletAddress() { return walletAddress; }
     public void setWalletAddress(String walletAddress) { this.walletAddress = walletAddress; }
@@ -108,12 +92,6 @@ public class User {
     public Boolean getTotpEnabled() { return totpEnabled; }
     public void setTotpEnabled(Boolean totpEnabled) { this.totpEnabled = totpEnabled; }
 
-    public byte[] getWebauthnCredentialId() { return webauthnCredentialId; }
-    public void setWebauthnCredentialId(byte[] webauthnCredentialId) { this.webauthnCredentialId = webauthnCredentialId; }
-
-    public byte[] getWebauthnPublicKey() { return webauthnPublicKey; }
-    public void setWebauthnPublicKey(byte[] webauthnPublicKey) { this.webauthnPublicKey = webauthnPublicKey; }
-
-    public Long getWebauthnSignCount() { return webauthnSignCount; }
-    public void setWebauthnSignCount(Long webauthnSignCount) { this.webauthnSignCount = webauthnSignCount; }
+    public byte[] getWebauthnUserHandle() { return webauthnUserHandle; }
+    public void setWebauthnUserHandle(byte[] webauthnUserHandle) { this.webauthnUserHandle = webauthnUserHandle; }
 }

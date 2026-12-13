@@ -1,0 +1,51 @@
+package com.global.atm_blockchain;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+
+import java.util.Base64;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class StartupSecretsTest {
+
+    private static final String JWT = "--jwt.secret=" + Base64.getEncoder().encodeToString(new byte[64]);
+    private static final String VAULT = "--vault.aes-key=0123456789abcdef0123456789abcdef";
+
+    private static ConfigurableApplicationContext start(String profiles, String jwt, String vault) {
+        return SpringApplication.run(AtmBlockchainApplication.class,
+                "--spring.profiles.active=" + profiles, "--server.port=0", jwt, vault);
+    }
+
+    private static void assertStartupFails(String expected, String profiles, String jwt, String vault) {
+        Throwable error = assertThrows(Exception.class, () -> start(profiles, jwt, vault).close());
+        while (error.getCause() != null) {
+            error = error.getCause();
+        }
+        assertTrue(error.getMessage().contains(expected), error.getMessage());
+    }
+
+    @Test
+    void productionRefusesToStartWithoutSecrets() {
+        assertStartupFails("JWT_SECRET is not set", "prod,test", "--jwt.secret=", VAULT);
+        assertStartupFails("VAULT_AES_KEY is not set", "prod,test", JWT, "--vault.aes-key=");
+    }
+
+    @Test
+    void oldMysqlProfileNameIsProduction() {
+        assertStartupFails("JWT_SECRET is not set", "mysql,test", "--jwt.secret=", VAULT);
+    }
+
+    @Test
+    void wrongKeyLengthIsRefused() {
+        assertStartupFails("16, 24 or 32 characters", "test", JWT, "--vault.aes-key=too-short");
+    }
+
+    @Test
+    void productionStartsWhenSecretsAreSet() {
+        try (ConfigurableApplicationContext context = start("prod,test", JWT, VAULT)) {
+            assertTrue(context.isRunning());
+        }
+    }
+}

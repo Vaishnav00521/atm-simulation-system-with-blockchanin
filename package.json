@@ -10,5 +10,8 @@
     "dev:backend": "mvnw.cmd spring-boot:run",
     "dev:frontend": "npm run dev --workspace=atm-global-frontend",
     "build": "npm run build --workspace=atm-global-frontend"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }
