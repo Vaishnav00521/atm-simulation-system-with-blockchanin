@@ -1,0 +1,38 @@
+package app.cashflow.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+@ConfigurationProperties("app")
+public record AppProperties(
+        @DefaultValue("http://localhost:5180") String publicUrl,
+        @DefaultValue("true") boolean cookieSecure,
+        @DefaultValue Otp otp,
+        @DefaultValue Rules rules,
+        @DefaultValue Sms sms) {
+
+    /** @param dailyLimit codes a day for everyone together, which caps the SMS bill */
+    public record Otp(@DefaultValue("") String pepper, @DefaultValue("false") boolean expose,
+                      @DefaultValue("500") int dailyLimit) {}
+
+    /**
+     * The SMS provider's HTTP call. An empty url means none is set up.
+     *
+     * @param body    JSON with {mobile} (91 and ten digits) and {code} to be filled in
+     * @param success text the provider's answer must contain; empty accepts any 2xx answer
+     */
+    public record Sms(@DefaultValue("") String url, @DefaultValue("") String keyHeader,
+                      @DefaultValue("") String key, @DefaultValue("") String body,
+                      @DefaultValue("") String success) {}
+
+    /** @param confirmed set only once a CA has checked the rules and the rate list */
+    public record Rules(@DefaultValue("draft") String version,
+                        @DefaultValue("false") boolean confirmed,
+                        @DefaultValue List<BankRate> bankRates) {}
+
+    public record BankRate(LocalDate from, BigDecimal rate) {}
+}

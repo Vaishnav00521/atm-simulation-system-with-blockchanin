@@ -1,0 +1,47 @@
+# A trial copy on this computer: http://localhost:8095
+# Copy .env.example to .env first. For a public server add docker-compose.prod.yml (see docs/DEPLOY.md).
+name: cashflow
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cashflow
+      POSTGRES_USER: cashflow
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashflow"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/cashflow
+      DB_USER: cashflow
+      DB_PASSWORD: ${DB_PASSWORD}
+      OTP_PEPPER: ${OTP_PEPPER:?set OTP_PEPPER in .env}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8095}
+      APP_COOKIESECURE: ${COOKIE_SECURE:-true}
+      APP_OTP_EXPOSE: ${SHOW_CODES:-false}
+      OTP_DAILY_LIMIT: ${OTP_DAILY_LIMIT:-500}
+      SMS_URL: ${SMS_URL:-}
+      SMS_KEY_HEADER: ${SMS_KEY_HEADER:-authkey}
+      SMS_KEY: ${SMS_KEY:-}
+      SMS_BODY: ${SMS_BODY:-}
+      SMS_SUCCESS: ${SMS_SUCCESS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:8095:8080"
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  db:

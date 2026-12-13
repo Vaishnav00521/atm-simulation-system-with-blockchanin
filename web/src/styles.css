@@ -1,0 +1,72 @@
+:root {
+  --green: #0f5132;
+  --ink: #17211c;
+  --muted: #5b6b62;
+  --line: #dbe3de;
+  --bg: #f5f7f5;
+  --red: #a4262c;
+  --amber: #8a5300;
+  font-family: system-ui, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 17px;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--green); }
+h1 { font-size: 1.5rem; margin: 0 0 1rem; }
+h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+
+header.bar { background: var(--green); color: #fff; padding: 0.6rem 1rem; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+header.bar a, header.bar button.link { color: #fff; }
+header.bar nav { display: flex; gap: 1rem; margin-left: auto; flex-wrap: wrap; align-items: center; }
+@media (max-width: 560px) {
+  header.bar nav { gap: 0.25rem 0.85rem; margin-left: 0; width: 100%; font-size: 0.9rem; }
+}
+header.bar a { text-decoration: none; padding: 0.3rem 0; }
+header.bar a.active { border-bottom: 3px solid #fff; }
+main { max-width: 760px; margin: 0 auto; padding: 1rem; }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.stat { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0.75rem 1rem; }
+.stat b { display: block; font-size: 1.4rem; }
+.muted { color: var(--muted); font-size: 0.9rem; }
+
+label { display: block; font-weight: 600; margin-bottom: 0.75rem; }
+input, select, textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.65rem; font: inherit; border: 1px solid #b9c6be; border-radius: 8px; background: #fff; }
+input[type='checkbox'] { display: inline; width: 1.2rem; height: 1.2rem; margin-right: 0.5rem; vertical-align: middle; }
+button, .button { font: inherit; font-weight: 600; display: inline-block; min-height: 44px; padding: 0.55rem 1.1rem; border-radius: 8px; border: 1px solid var(--green); background: var(--green); color: #fff; cursor: pointer; text-decoration: none; }
+button:disabled { opacity: 0.55; cursor: default; }
+button.secondary, .button.secondary { background: #fff; color: var(--green); }
+button.link { background: none; border: none; color: var(--green); padding: 0; min-height: 0; text-decoration: underline; }
+.row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+
+ul.list { list-style: none; margin: 0; padding: 0; }
+ul.list li { border-top: 1px solid var(--line); padding: 0.7rem 0; display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+ul.list li:first-child { border-top: none; }
+/* Long descriptions wrap on the left; the amount stays on the right */
+ul.list.amounts li { flex-wrap: nowrap; align-items: flex-start; }
+ul.list.amounts li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+ul.list.amounts li > span:last-child { flex-shrink: 0; }
+
+.badge { font-size: 0.8rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: #e8eeea; }
+.badge.OVERDUE { background: #fbe9ea; color: var(--red); }
+.badge.PAID { background: #e3f3e9; color: var(--green); }
+.badge.ON_HOLD { background: #fdf1dc; color: var(--amber); }
+.badge.NEW { background: #e3f3e9; color: var(--green); }
+.badge.ERROR { background: #fbe9ea; color: var(--red); }
+
+.error { color: var(--red); font-weight: 600; }
+.notice { background: #fdf1dc; border: 1px solid #f0d9a8; color: var(--amber); border-radius: 8px; padding: 0.6rem 0.8rem; margin-bottom: 1rem; font-size: 0.95rem; }
+pre.message { white-space: pre-wrap; background: #eef4f0; border-radius: 8px; padding: 0.75rem; font: inherit; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+th, td { text-align: left; border: 1px solid var(--line); padding: 0.4rem 0.5rem; vertical-align: top; font-size: 0.9rem; }
+
+@media print {
+  header.bar, .no-print { display: none !important; }
+  :root { background: #fff; font-size: 12px; }
+  main { max-width: none; padding: 0; }
+  .card { border: none; padding: 0; }
+}
