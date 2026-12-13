@@ -19,7 +19,8 @@ export default defineConfig({
   webServer: running ? undefined : [
     {
       // A fresh in-memory database for every run
-      command: 'java -jar ../target/cashflow.jar --spring.datasource.url=jdbc:h2:mem:e2e;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1',
+      // Quoted: a Linux shell would otherwise cut the address at its first semicolon
+      command: 'java -jar ../target/cashflow.jar "--spring.datasource.url=jdbc:h2:mem:e2e;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"',
       url: 'http://127.0.0.1:8090/api/health',
       timeout: 120_000,
       reuseExistingServer: false,
