@@ -6,6 +6,7 @@ import com.global.atm_blockchain.common.ClientIpResolver;
 import com.global.atm_blockchain.config.properties.AppProperties;
 import com.global.atm_blockchain.config.properties.LedgerProperties;
 import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.exception.ConfirmationFailed;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
@@ -213,7 +214,7 @@ public class AuthController {
         } else {
             limits.beginConfirmation(user.getUsername());
             if (!Boolean.TRUE.equals(user.getTotpEnabled()) || !twoFactor.acceptCode(user, body.totpCode())) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "Invalid or already used code");
+                throw new ConfirmationFailed("Invalid or already used code");
             }
             limits.confirmationSucceeded(user.getUsername());
         }

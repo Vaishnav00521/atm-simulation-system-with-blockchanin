@@ -18,9 +18,11 @@ public class LoginCompletion {
     private final RefreshCookies cookies;
     private final ClientIpResolver clientIpResolver;
     private final AntiPhishingPhrases phrases;
+    private final KnownDevices devices;
 
     public LoginCompletion(SessionService sessions, RefreshCookies cookies, ClientIpResolver clientIpResolver,
-                           AntiPhishingPhrases phrases) {
+                           AntiPhishingPhrases phrases, KnownDevices devices) {
+        this.devices = devices;
         this.sessions = sessions;
         this.cookies = cookies;
         this.clientIpResolver = clientIpResolver;
@@ -31,6 +33,7 @@ public class LoginCompletion {
         SessionService.Issued issued = sessions.open(user, clientIpResolver.resolve(request),
                 request.getHeader(HttpHeaders.USER_AGENT));
         cookies.write(response, issued.refreshToken(), issued.sessionExpires());
+        devices.signedIn(user, request, response, clientIpResolver.resolve(request));
         return body(issued.accessToken(), user);
     }
 

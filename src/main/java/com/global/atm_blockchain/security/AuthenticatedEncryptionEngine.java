@@ -27,7 +27,7 @@ public class AuthenticatedEncryptionEngine implements AttributeConverter<String,
     @Override
     public String convertToDatabaseColumn(String rawData) {
         if (rawData == null || rawData.isEmpty()) return null;
-        return keys.current().encrypt(rawData);
+        return keys.encrypt(rawData);
     }
 
     @Override

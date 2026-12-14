@@ -2,7 +2,11 @@ package com.global.atm_blockchain.exception;
 
 import org.springframework.dao.PessimisticLockingFailureException;
 import com.global.atm_blockchain.common.Problems;
+import com.global.atm_blockchain.security.AuditLogService;
+import jakarta.servlet.http.HttpServletRequest;
+import java.security.Principal;
 import org.slf4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -28,6 +32,23 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    // Looked up when needed, so that slices of the application without a database can use this handler
+    private final ObjectProvider<AuditLogService> audit;
+
+    public GlobalExceptionHandler(ObjectProvider<AuditLogService> audit) {
+        this.audit = audit;
+    }
+
+    @ExceptionHandler(ConfirmationFailed.class)
+    public ProblemDetail handleFailedConfirmation(ConfirmationFailed ex, HttpServletRequest request) {
+        Principal principal = request.getUserPrincipal();
+        if (principal != null) {
+            audit.ifAvailable(log -> log.logFailure(principal.getName(), "CONFIRMATION_FAILED",
+                    request.getRequestURI() + ": " + ex.getMessage(), "system"));
+        }
+        return handleApiException(ex);
+    }
 
     @ExceptionHandler(ApiException.class)
     public ProblemDetail handleApiException(ApiException ex) {

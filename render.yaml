@@ -25,10 +25,15 @@ services:
         sync: false
       - key: DB_OWNER_PASSWORD
         sync: false
-      # Secrets. VAULT_AES_KEY must be the key existing rows were encrypted with.
+      # Secrets. VAULT_AES_KEY is Base64 of 32 bytes: openssl rand -base64 32
       - key: JWT_SECRET
         sync: false
       - key: VAULT_AES_KEY
+        sync: false
+      # Raise it when the key changes; the old key then goes in VAULT_AES_KEY_PREVIOUS
+      - key: VAULT_KEY_VERSION
+        value: "1"
+      - key: VAULT_AES_KEY_PREVIOUS
         sync: false
       - key: GEMINI_API_KEY
         sync: false

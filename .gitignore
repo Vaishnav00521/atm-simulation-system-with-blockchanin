@@ -39,6 +39,9 @@ node_modules/
 /data/
 
 
+### Database backups ###
+/backups/
+
 ### Local secrets ###
 .env
 .env.*

@@ -1,8 +1,7 @@
 package com.global.atm_blockchain.auth;
 
-import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.exception.ConfirmationFailed;
 import com.global.atm_blockchain.model.User;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -31,11 +30,10 @@ public class PasswordConfirmation {
         return user != null && matched;
     }
 
-    /** 403 rather than 401: the session is fine, the confirmation is not. */
     public void require(User user, String password) {
         limits.beginConfirmation(user.getUsername());
         if (!matches(user, password)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Incorrect password");
+            throw new ConfirmationFailed("Incorrect password");
         }
         limits.confirmationSucceeded(user.getUsername());
     }

@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
         VaultProperties.class,
         AiProperties.class,
         LedgerProperties.class,
-        AuthProperties.class, WebAuthnProperties.class, RateLimitProperties.class
+        AuthProperties.class, WebAuthnProperties.class, RateLimitProperties.class,
+        FraudProperties.class
 })
 public class PropertiesConfig {}

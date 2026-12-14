@@ -57,7 +57,7 @@ public class EncryptedColumns implements ApplicationRunner {
         if (!samples.isEmpty() && samples.stream().allMatch(value -> keys.read(value).isEmpty())) {
             throw new IllegalStateException("VAULT_AES_KEY does not match the data in this database. "
                     + "Nothing was changed. Set the key that wrote it, or put that key in "
-                    + "VAULT_AES_KEY_PREVIOUS to move to a new one.");
+                    + "VAULT_AES_KEY_PREVIOUS, set a new VAULT_AES_KEY and raise VAULT_KEY_VERSION.");
         }
     }
 
@@ -77,7 +77,7 @@ public class EncryptedColumns implements ApplicationRunner {
                 String plain = readForRewrite(stored);
                 if (plain != null) {
                     jdbc.update("update users set " + column + " = ? where id = ? and " + column + " = ?",
-                            keys.current().encrypt(plain), row.get("id"), stored);
+                            keys.encrypt(plain), row.get("id"), stored);
                     rewritten++;
                 }
             }
@@ -93,21 +93,13 @@ public class EncryptedColumns implements ApplicationRunner {
         if (!ColumnCipher.looksEncrypted(stored)) {
             return stored;
         }
-        try {
-            keys.current().decrypt(stored);
+        if (keys.isCurrent(stored)) {
             return null;
-        } catch (SecurityException notCurrent) {
-            String plain = keys.previous().map(previous -> {
-                try {
-                    return previous.decrypt(stored);
-                } catch (SecurityException e) {
-                    return null;
-                }
-            }).orElse(null);
-            if (plain == null) {
-                log.error("A stored value could not be read with any configured key; left as it is");
-            }
-            return plain;
         }
+        String plain = keys.read(stored).orElse(null);
+        if (plain == null) {
+            log.error("A stored value could not be read with any configured key; left as it is");
+        }
+        return plain;
     }
 }

@@ -44,18 +44,23 @@ services:
       # prod: Flyway migrates the database, and startup fails if a secret is missing.
       # demo: new accounts get play money.
       SPRING_PROFILES_ACTIVE: prod,demo
-      DB_URL: jdbc:postgresql://db:5432/atm
+      # Another name only to run on a restored copy (docs/BACKUP_AND_RESTORE.md)
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-atm}
       DB_USER: atm_app
       DB_PASSWORD: ${DB_PASSWORD}
       DB_OWNER_USER: atm_owner
       DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       VAULT_AES_KEY: ${VAULT_AES_KEY:?set VAULT_AES_KEY in .env}
+      VAULT_KEY_VERSION: ${VAULT_KEY_VERSION:-1}
+      # Only while changing the key
+      VAULT_AES_KEY_PREVIOUS: ${VAULT_AES_KEY_PREVIOUS:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       APP_CURRENCY: ${APP_CURRENCY:-INR}
       DEMO_OPENING_BALANCE: ${DEMO_OPENING_BALANCE:-100000.00}
       DAILY_WITHDRAWAL_LIMIT: ${DAILY_WITHDRAWAL_LIMIT:-50000.00}
       WEEKLY_WITHDRAWAL_LIMIT: ${WEEKLY_WITHDRAWAL_LIMIT:-200000.00}
+      FRAUD_LARGE_AMOUNT: ${FRAUD_LARGE_AMOUNT:-25000.00}
       MAX_CONNECTIONS: ${MAX_CONNECTIONS:-70000}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-40}
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173

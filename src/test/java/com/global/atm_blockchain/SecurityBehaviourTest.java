@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.auth.SessionService;
+import com.global.atm_blockchain.security.ColumnCipher;
+import com.global.atm_blockchain.security.EncryptedColumns;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -13,6 +15,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -31,12 +35,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "vault.aes-key=" + SecurityBehaviourTest.VAULT_KEY)
+@SpringBootTest
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class SecurityBehaviourTest {
 
-    static final String VAULT_KEY = "0123456789abcdef0123456789abcdef";
+    static final String VAULT_KEY = Base64.getEncoder()
+            .encodeToString("0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8));
+    /** A key from before they were Base64: the characters themselves. */
+    static final String OLD_KEY = "fedcba9876543210fedcba9876543210";
+
+    @DynamicPropertySource
+    static void keys(DynamicPropertyRegistry registry) {
+        registry.add("vault.aes-key", () -> VAULT_KEY);
+        registry.add("vault.previous-aes-key", () -> OLD_KEY);
+    }
 
     /** A fresh client address per request group, so the rate limiter does not mix tests. */
     private static final AtomicInteger NEXT_IP = new AtomicInteger(1);
@@ -47,6 +60,7 @@ class SecurityBehaviourTest {
     @Autowired private AccountService accountService;
     @Autowired private SessionService sessions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EncryptedColumns columns;
 
     private User newUser() {
         User user = new User();
@@ -159,14 +173,29 @@ class SecurityBehaviourTest {
 
         String stored = jdbc.queryForObject(
                 "select account_number from users where id = ?", String.class, user.getId());
-        byte[] payload = Base64.getDecoder().decode(stored);
+        assertTrue(stored.startsWith("v1:"), "the key's version is stored with the value");
+        byte[] payload = Base64.getDecoder().decode(stored.substring(3));
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,
-                new SecretKeySpec(VAULT_KEY.getBytes(StandardCharsets.UTF_8), "AES"),
+                new SecretKeySpec(Base64.getDecoder().decode(VAULT_KEY), "AES"),
                 new GCMParameterSpec(128, Arrays.copyOfRange(payload, 0, 12)));
         byte[] plain = cipher.doFinal(payload, 12, payload.length - 12);
 
         assertEquals("1234567890", new String(plain, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void valuesFromAnOlderKeyAreRewrittenWithTheCurrentOne() {
+        User user = newUser();
+        jdbc.update("update users set totp_secret = ? where id = ?",
+                ColumnCipher.ofCharacters(OLD_KEY).orElseThrow().encrypt("JBSWY3DPEHPK3PXP"), user.getId());
+
+        assertTrue(columns.reencrypt() >= 1);
+
+        assertTrue(jdbc.queryForObject("select totp_secret from users where id = ?", String.class, user.getId())
+                .startsWith("v1:"));
+        assertEquals("JBSWY3DPEHPK3PXP", users.findById(user.getId()).orElseThrow().getTotpSecret());
+        assertEquals(0, columns.reencrypt(), "nothing is left to rewrite");
     }
 }

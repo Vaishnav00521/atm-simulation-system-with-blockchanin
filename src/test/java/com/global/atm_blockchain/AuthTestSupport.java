@@ -40,12 +40,13 @@ abstract class AuthTestSupport {
     @Autowired protected UserRepository users;
     @Autowired protected JdbcTemplate jdbc;
 
-    /** Keeps what a browser keeps: an address, the access token and the two cookies. */
+    /** Keeps what a browser keeps: an address, the access token and the cookies. */
     protected final class Browser {
         String address = nextAddress();
         String accessToken;
         String refreshToken;
         String csrfToken;
+        String deviceToken;
 
         MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
             String from = address;
@@ -63,6 +64,9 @@ abstract class AuthTestSupport {
             if (refreshToken != null) {
                 request.cookie(new Cookie("atm_refresh", refreshToken));
             }
+            if (deviceToken != null) {
+                request.cookie(new Cookie("atm_device", deviceToken));
+            }
             MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
             remember(response);
             return response;
@@ -73,6 +77,10 @@ abstract class AuthTestSupport {
         }
 
         private void remember(MockHttpServletResponse response) throws Exception {
+            Cookie device = response.getCookie("atm_device");
+            if (device != null) {
+                deviceToken = device.getValue();
+            }
             Cookie csrf = response.getCookie("atm_csrf");
             if (csrf != null) {
                 csrfToken = csrf.getValue().isEmpty() ? null : csrf.getValue();

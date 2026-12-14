@@ -20,4 +20,6 @@ public record RateLimitProperties(
         @DefaultValue("500") int registrationsPerDay,
         @DefaultValue("100") int aiPerAccountPerDay,
         @DefaultValue("1000") int aiPerDay,
-        @DefaultValue("10") int exportsPerAccount) {}
+        @DefaultValue("10") int exportsPerAccount,
+        @DefaultValue("20") int otpPerIp,
+        @DefaultValue("10") int otpPerAccount) {}

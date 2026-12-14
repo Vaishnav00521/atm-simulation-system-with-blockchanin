@@ -5,6 +5,7 @@ import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.config.properties.AppProperties;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.exception.VelocityLimitExceededException;
+import com.global.atm_blockchain.fraud.FraudAlerts;
 import com.global.atm_blockchain.ledger.LedgerRow;
 import com.global.atm_blockchain.ledger.LedgerSetup;
 import com.global.atm_blockchain.ledger.LedgerWriter;
@@ -49,6 +50,7 @@ public class PaymentService {
     private final LedgerWriter ledger;
     private final VelocityPolicy velocity;
     private final Approvals approvals;
+    private final FraudAlerts fraud;
     private final Money money;
     private final AuditLogService audit;
     private final ApplicationEventPublisher events;
@@ -57,7 +59,8 @@ public class PaymentService {
     private final boolean demoDeposits;
 
     public PaymentService(UserRepository users, TransactionRepository transactions, LedgerWriter ledger,
-                          VelocityPolicy velocity, Approvals approvals, Money money, AuditLogService audit,
+                          VelocityPolicy velocity, Approvals approvals, FraudAlerts fraud, Money money,
+                          AuditLogService audit,
                           ApplicationEventPublisher events, AppProperties properties, DataSource dataSource,
                           PlatformTransactionManager transactionManager) {
         this.users = users;
@@ -65,6 +68,7 @@ public class PaymentService {
         this.ledger = ledger;
         this.velocity = velocity;
         this.approvals = approvals;
+        this.fraud = fraud;
         this.money = money;
         this.audit = audit;
         this.events = events;
@@ -147,6 +151,9 @@ public class PaymentService {
             approvals.consume(user, Approvals.Terms.payment(action, amount,
                             recipient == null ? null : recipient.getUsername(), null),
                     command.approvalId(), tx.getId());
+        }
+        if (payer != null) {
+            fraud.outgoingPayment(payer.getId(), tx);
         }
         List<LedgerWriter.Side> sides = new ArrayList<>(2);
         sides.add(payer == null ? bankSide(amount.negate()) : customerSide(locked, payer, amount.negate()));

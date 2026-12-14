@@ -10,6 +10,7 @@
 **/playwright-report
 target
 data
+backups
 .idea
 .vscode
 .vercel

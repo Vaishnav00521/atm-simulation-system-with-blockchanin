@@ -1,5 +1,6 @@
 package com.global.atm_blockchain.security;
 
+import com.global.atm_blockchain.fraud.FraudAlerts;
 import com.global.atm_blockchain.repository.AuditEventRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -7,8 +8,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import com.global.atm_blockchain.common.ClientIpResolver;
 
 /**
- * Service for writing tamper-evident audit events.
- * All financial controllers should inject this and call log() on every operation.
+ * Writes the audit log: sign-ins, refusals, payments and changes to settings. The database
+ * allows rows to be added, not changed or removed. Never pass a password, code, key or
+ * token in the detail.
  */
 @Service
 public class AuditLogService {
@@ -17,7 +19,11 @@ public class AuditLogService {
 
     private final ClientIpResolver clientIpResolver;
 
-    public AuditLogService(AuditEventRepository auditEventRepository, ClientIpResolver clientIpResolver) {
+    private final FraudAlerts fraud;
+
+    public AuditLogService(AuditEventRepository auditEventRepository, ClientIpResolver clientIpResolver,
+                           FraudAlerts fraud) {
+        this.fraud = fraud;
         this.auditEventRepository = auditEventRepository;
         this.clientIpResolver = clientIpResolver;
     }
@@ -45,5 +51,6 @@ public class AuditLogService {
 
     public void logFailure(String username, String action, String detail, String ip) {
         log(username, action, detail, ip, "FAILURE");
+        fraud.refusedAttempt(username);
     }
 }

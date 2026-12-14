@@ -68,8 +68,9 @@ Settings are environment variables. With the `local` profile the API also reads 
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | in production | `prod` for required secrets; add `demo` for play money and deposits, which are refused without it. Default `local` |
 | `JWT_SECRET` | prod | Signs access tokens. Base64 of 32 or more random bytes |
-| `VAULT_AES_KEY` | prod | Encrypts sensitive columns. 16, 24 or 32 characters |
-| `VAULT_AES_KEY_PREVIOUS` | when changing the key | The old key; data is re-encrypted at startup |
+| `VAULT_AES_KEY` | prod | Encrypts sensitive columns with AES-256. Base64 of exactly 32 bytes |
+| `VAULT_KEY_VERSION` | when changing the key | Stored with every value, default 1 |
+| `VAULT_AES_KEY_PREVIOUS` | when changing the key | The old key; data is re-encrypted at startup ([below](#changing-the-encryption-key)) |
 | `DB_URL` | prod | For example `jdbc:postgresql://<host>/<database>?sslmode=verify-full` |
 | `DB_USER`, `DB_PASSWORD` | yes | The application's account, `atm_app` |
 | `DB_OWNER_USER`, `DB_OWNER_PASSWORD` | yes | The account that owns the database; only the migrations use it |
@@ -78,10 +79,12 @@ Settings are environment variables. With the `local` profile the API also reads 
 | `DAILY_WITHDRAWAL_LIMIT`, `WEEKLY_WITHDRAWAL_LIMIT` | no | Money out per 24 hours and 7 days, default 50000.00 and 200000.00 |
 | `LEDGER_CHECKPOINT_FILE` | no | Where the latest ledger hash is kept. Use a disk that survives restarts |
 | `LEDGER_VERIFY_INTERVAL` | no | How often the ledger is checked, default `PT15M` |
+| `FRAUD_LARGE_AMOUNT` | no | A payment out from this amount up raises an alert, default 25000.00 |
+| `FRAUD_REPEATED_FAILURES`, `FRAUD_FAILURE_WINDOW` | no | So many refused attempts in this time raise one, default 5 in `PT15M` |
 | `PORT` | no | API port, default 8081 |
 | `MAX_CONNECTIONS` | no | Connections the API holds open, default 10000. Each signed-in person uses about two |
 | `DB_POOL_SIZE` | no | Database connections, default 10. Keep below what the database allows |
-| `CORS_ALLOWED_ORIGINS` | prod | Addresses of the web app |
+| `CORS_ALLOWED_ORIGINS` | prod | Exact addresses of the web app: `https`, no wildcard or path. Anything else stops the start |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | prod | Host name and address of the web app, for passkeys |
 | `PROXY_SECRET` | behind Vercel | A random value set on both Vercel and the API, so that visitors' addresses are believed |
 | `ADMIN_USERNAME` | no | The administrator's account. Register it first, then set this and restart |
@@ -94,6 +97,22 @@ Settings are environment variables. With the `local` profile the API also reads 
 Raise `MAX_CONNECTIONS` only with the server's memory: in a local test, 10,000 signed-in people
 used about 2.2 GB for the API. No request failed, but replies took up to 15 seconds while
 everyone was still signing in.
+
+### Changing the encryption key
+
+Put the current key in `VAULT_AES_KEY_PREVIOUS`, a new one (`openssl rand -base64 32`) in
+`VAULT_AES_KEY`, raise `VAULT_KEY_VERSION` by one and restart. Every stored value is rewritten
+with the new key at startup, after which the previous key can be removed. Keep it for as long as
+you keep backups made before the change.
+
+A database from before keys were Base64 (the key was 16, 24 or 32 characters) moves over the
+same way: the old characters go in `VAULT_AES_KEY_PREVIOUS`, and the version stays 1.
+
+## Backups
+
+[scripts/backup.sh](scripts/backup.sh) writes an encrypted dump, and
+[scripts/restore.sh](scripts/restore.sh) restores it into a new database and checks the ledger.
+[docs/BACKUP_AND_RESTORE.md](docs/BACKUP_AND_RESTORE.md) has the steps and what was tested.
 
 ## Deploying
 
@@ -128,16 +147,22 @@ everyone was still signing in.
 - Access tokens last 10 minutes and are kept in memory only. The refresh token is an HttpOnly,
   `SameSite=Strict` cookie that changes on every use; reusing an old one ends the session.
   Requests that use it must also carry the session's CSRF token.
-- One account, named by `ADMIN_USERNAME`, may check the ledger (`GET /api/admin/ledger/verify`).
+- One account, named by `ADMIN_USERNAME`, may check the ledger (`GET /api/admin/ledger/verify`)
+  and read every alert (`GET /api/admin/alerts`).
 - Sensitive changes ask for the password again, including a password change, which ends every
   session. The screen locks after five idle minutes.
-- Sign-in, code and payment requests are rate limited.
+- Sign-in, password and code, payment and assistant requests are rate limited.
+- **Fraud alerts** are raised for large payments, a sign-in from a new browser and repeated
+  refusals (`GET /api/alerts`). They inform; limits and approvals are what block.
 - Money out is capped per 24 hours and per week (INR 50,000 and 2,00,000 by default), checked
   inside the same database transaction that moves the money.
-- Account numbers and TOTP secrets are encrypted in the database.
-- Each user can read the audit trail of their own account.
+- Account numbers and TOTP secrets are encrypted in the database with AES-256-GCM, each value
+  marked with the version of its key.
+- Sign-ins, failures, payments and changes to settings are written to an audit log that the
+  application can add to but not change. Each user can read their own.
 - The assistant cannot move money. It only fills in a payment, which you then confirm.
-- The API and the web app both send a Content Security Policy.
+- The API and the web app both send a Content Security Policy. In production the API refuses
+  plain HTTP, and the web host sends HSTS and the other headers in [vercel.json](vercel.json).
 - No secrets are kept in the source; CI scans for them.
 
 ## Limitations

@@ -6,6 +6,7 @@ import com.global.atm_blockchain.auth.PasskeyService;
 import com.global.atm_blockchain.auth.TwoFactorService;
 import com.global.atm_blockchain.common.ClientIpResolver;
 import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.exception.ConfirmationFailed;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
@@ -63,7 +64,9 @@ public class ApprovalController {
             twoFactor.requireAuthenticatorCode(user, body.code());
         } catch (ApiException refused) {
             audit.logFailure(user.getUsername(), "APPROVAL_FAILED", refused.getMessage(), ip);
-            throw refused;
+            // Recorded here, so the exception handler is not to record it a second time
+            throw refused instanceof ConfirmationFailed
+                    ? new ApiException(refused.getStatus(), refused.getMessage()) : refused;
         }
         return approvals.grant(user, terms, Approvals.Method.TOTP, ip);
     }

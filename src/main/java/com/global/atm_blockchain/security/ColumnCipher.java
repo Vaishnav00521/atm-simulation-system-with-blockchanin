@@ -9,9 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Optional;
 
 /**
- * AES-GCM for one database column value: Base64 of a random 12-byte IV followed by
+ * AES-256-GCM for one database column value: Base64 of a random 12-byte IV followed by
  * the ciphertext and its 16-byte authentication tag.
  */
 public final class ColumnCipher {
@@ -29,13 +30,22 @@ public final class ColumnCipher {
         this.key = new SecretKeySpec(key, "AES");
     }
 
-    /** @param name the setting the key came from, for the error message */
-    public static ColumnCipher of(String configuredKey, String name) {
-        byte[] bytes = configuredKey.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length != 16 && bytes.length != 24 && bytes.length != 32) {
-            throw new IllegalStateException(name + " must be 16, 24 or 32 characters long");
+    /** A 256-bit key written as Base64; empty if the text is not one. */
+    public static Optional<ColumnCipher> of(String base64Key) {
+        try {
+            byte[] bytes = Base64.getDecoder().decode(base64Key.strip());
+            return bytes.length == 32 ? Optional.of(new ColumnCipher(bytes)) : Optional.empty();
+        } catch (IllegalArgumentException notBase64) {
+            return Optional.empty();
         }
-        return new ColumnCipher(bytes);
+    }
+
+    /** The form used before keys were Base64: the characters typed were the key. Only for reading old values. */
+    public static Optional<ColumnCipher> ofCharacters(String key) {
+        byte[] bytes = key.getBytes(StandardCharsets.UTF_8);
+        return bytes.length == 16 || bytes.length == 24 || bytes.length == 32
+                ? Optional.of(new ColumnCipher(bytes))
+                : Optional.empty();
     }
 
     /** A key that lasts as long as the process; only for throwaway databases. */
@@ -74,7 +84,7 @@ public final class ColumnCipher {
     /** False for the short plain values written before columns were encrypted. */
     public static boolean looksEncrypted(String stored) {
         try {
-            return Base64.getDecoder().decode(stored).length >= SHORTEST_PAYLOAD;
+            return Base64.getDecoder().decode(stored.replaceFirst("^v\\d{1,9}:", "")).length >= SHORTEST_PAYLOAD;
         } catch (IllegalArgumentException e) {
             return false;
         }

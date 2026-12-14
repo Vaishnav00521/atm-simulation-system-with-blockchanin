@@ -21,7 +21,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.rate-limit.all-requests-per-ip=40",
         "app.rate-limit.registrations-per-ip-per-day=2",
         "app.rate-limit.ai-per-account-per-day=2",
-        "app.rate-limit.exports-per-account=2"})
+        "app.rate-limit.exports-per-account=2",
+        "app.rate-limit.otp-per-account=3"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AbuseLimitsTest extends LedgerTestSupport {
@@ -55,6 +56,15 @@ class AbuseLimitsTest extends LedgerTestSupport {
                 .content("{\"amount\":100}"));
         assertEquals(403, answer);
         assertBalance("0", user);
+    }
+
+    @Test
+    void passwordAndCodeAttemptsHaveTheirOwnLimit() throws Exception {
+        User user = newUser("0");
+        for (int i = 0; i < 3; i++) {
+            assertEquals(403, status(user, post("/api/auth/step-up").content("{\"password\":\"wrong\"}")));
+        }
+        assertEquals(429, status(user, post("/api/auth/step-up").content("{\"password\":\"wrong\"}")));
     }
 
     @Test

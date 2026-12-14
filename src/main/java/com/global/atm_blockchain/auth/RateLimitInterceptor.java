@@ -72,6 +72,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                     && (account == null || take(response, "approvals-account|" + account,
                     allowed.paymentsPerAccount(), MINUTE, path));
         }
+        // Passwords and one-time codes from someone already signed in
+        if (post && asksForSecret(path)) {
+            return take(response, "otp|" + ip, allowed.otpPerIp(), MINUTE, path)
+                    && (account == null || take(response, "otp-account|" + account,
+                    allowed.otpPerAccount(), MINUTE, path));
+        }
         if (post && movesMoney(path)) {
             boolean allowedNow = take(response, "payments|" + ip, allowed.paymentsPerIp(), MINUTE, path)
                     && (account == null || take(response, "payments-account|" + account,
@@ -91,6 +97,11 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         return take(response, "requests|" + ip, allowed.requestsPerIp(), MINUTE, path)
                 && (account == null
                 || take(response, "requests-account|" + account, allowed.requestsPerAccount(), MINUTE, path));
+    }
+
+    private static boolean asksForSecret(String path) {
+        return path.startsWith("/api/totp/") || path.startsWith("/api/auth/step-up")
+                || path.startsWith("/api/auth/password");
     }
 
     private static boolean movesMoney(String path) {

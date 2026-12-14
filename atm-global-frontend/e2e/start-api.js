@@ -1,5 +1,6 @@
 // Starts the packaged API, with a throwaway database, for the end-to-end tests
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -19,6 +20,7 @@ const api = spawn('java', ['-jar', join(root, 'target', jar),
   '--app.rate-limit.credentials-per-ip=1000',
   '--app.rate-limit.passkeys-per-ip=1000',
   '--app.rate-limit.precheck-per-ip=1000',
+  '--app.rate-limit.otp-per-ip=1000',
   '--app.rate-limit.requests-per-ip=10000',
   '--app.rate-limit.requests-per-account=10000',
   '--app.rate-limit.all-requests-per-ip=100000',
@@ -30,6 +32,13 @@ const api = spawn('java', ['-jar', join(root, 'target', jar),
   env: {
     ...process.env,
     ...database,
+    // Keys of its own, so that a developer's .env (read by the local profile) plays no part
+    JWT_SECRET: randomBytes(64).toString('base64'),
+    VAULT_AES_KEY: randomBytes(32).toString('base64'),
+    VAULT_AES_KEY_PREVIOUS: '',
+    VAULT_KEY_VERSION: '1',
+    ADMIN_USERNAME: '',
+    GEMINI_API_KEY: '',
     // A new database starts a new ledger, so it must not meet an older run's checkpoints
     LEDGER_CHECKPOINT_FILE: join(mkdtempSync(join(tmpdir(), 'atm-e2e-')), 'checkpoints.log'),
   },

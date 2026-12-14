@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class StartupSecretsTest {
 
     private static final String JWT = "--jwt.secret=" + Base64.getEncoder().encodeToString(new byte[64]);
-    private static final String VAULT = "--vault.aes-key=0123456789abcdef0123456789abcdef";
+    private static final String VAULT = "--vault.aes-key=" + Base64.getEncoder().encodeToString(new byte[32]);
 
     private static ConfigurableApplicationContext start(String profiles, String jwt, String vault) {
         return SpringApplication.run(AtmBlockchainApplication.class,
@@ -38,8 +38,19 @@ class StartupSecretsTest {
     }
 
     @Test
-    void wrongKeyLengthIsRefused() {
-        assertStartupFails("16, 24 or 32 characters", "test", JWT, "--vault.aes-key=too-short");
+    void aKeyThatIsNotBase64Of256BitsIsRefused() {
+        assertStartupFails("Base64 of exactly 32 bytes", "test", JWT, "--vault.aes-key=too-short");
+    }
+
+    @Test
+    void productionRefusesAWildcardOrigin() {
+        Throwable error = assertThrows(Exception.class, () -> SpringApplication.run(AtmBlockchainApplication.class,
+                "--spring.profiles.active=prod,test", "--server.port=0", JWT, VAULT,
+                "--app.cors.allowed-origins=https://*.example.com").close());
+        while (error.getCause() != null) {
+            error = error.getCause();
+        }
+        assertTrue(error.getMessage().contains("exact https origins"), error.getMessage());
     }
 
     @Test

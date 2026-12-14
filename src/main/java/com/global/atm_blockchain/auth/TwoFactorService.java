@@ -1,6 +1,7 @@
 package com.global.atm_blockchain.auth;
 
 import com.global.atm_blockchain.exception.ApiException;
+import com.global.atm_blockchain.exception.ConfirmationFailed;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
@@ -136,7 +137,7 @@ public class TwoFactorService {
     private void requireCode(User user, String code) {
         limits.beginConfirmation(user.getUsername());
         if (!acceptCode(user, code)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Invalid or already used code");
+            throw new ConfirmationFailed("Invalid or already used code");
         }
         limits.confirmationSucceeded(user.getUsername());
     }
@@ -145,7 +146,7 @@ public class TwoFactorService {
     public void requireCodeOrRecoveryCode(User user, String code) {
         limits.beginConfirmation(user.getUsername());
         if (!acceptCode(user, code) && !acceptRecoveryCode(user, code)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Invalid or already used code");
+            throw new ConfirmationFailed("Invalid or already used code");
         }
         limits.confirmationSucceeded(user.getUsername());
     }
