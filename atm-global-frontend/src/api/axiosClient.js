@@ -1,26 +1,24 @@
 import axios from 'axios';
 import { clearSession, getSession, setSession } from './session';
 
-const host = window.location.hostname;
-const isLocal = host === 'localhost' || host === '127.0.0.1';
-// Locally the API is addressed by the same host name as the page, so that the
-// refresh cookie counts as same-site
-export const API_URL = import.meta.env.VITE_API_URL
-  || (isLocal ? `http://${host}:8081` : 'https://global-atm-backend.onrender.com');
+// The web server forwards /api to the API, so to the browser they are one site: the cookies
+// are first-party and can be SameSite=Strict
+const API_URL = import.meta.env.VITE_API_URL || '';
 
 const apiClient = axios.create({
   baseURL: API_URL,
   withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-    // Required by the cookie endpoints: another site cannot send it
-    'X-Requested-With': 'XMLHttpRequest',
-  },
+  headers: { 'Content-Type': 'application/json' },
 });
+
+// Required with the refresh cookie: only this site's pages can read it and repeat it
+const csrfToken = () => document.cookie.match(/(?:^|; )atm_csrf=([^;]+)/)?.[1];
 
 apiClient.interceptors.request.use((config) => {
   const token = getSession()?.token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  const csrf = csrfToken();
+  if (csrf) config.headers['X-CSRF-Token'] = csrf;
   return config;
 });
 

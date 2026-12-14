@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Client } from '@stomp/stompjs';
-import { API_URL, refreshSession } from '../api/axiosClient';
+import { refreshSession } from '../api/axiosClient';
 import { getSession } from '../api/session';
 import { queryClient, refreshMoney } from '../api/queries';
 
@@ -9,6 +9,14 @@ const refetchAll = () => {
   queryClient.invalidateQueries({ queryKey: ['activity'] });
 };
 
+const host = window.location.hostname;
+// The socket goes through the same server as the page locally. A hosted site's rewrite does not
+// carry WebSockets, so there it goes to the API directly, signed in by the access token
+const SOCKET_URL = import.meta.env.VITE_WS_URL
+  || (host === 'localhost' || host === '127.0.0.1'
+    ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`
+    : 'wss://global-atm-backend.onrender.com/ws');
+
 /** Listens for changes to the signed-in user's money. Returns whether it is connected. */
 export const useLiveUpdates = (signedIn) => {
   const [connected, setConnected] = useState(false);
@@ -16,7 +24,7 @@ export const useLiveUpdates = (signedIn) => {
   useEffect(() => {
     if (!signedIn) return undefined;
     const client = new Client({
-      brokerURL: `${API_URL.replace(/^http/, 'ws').replace(/\/+$/, '')}/ws`,
+      brokerURL: SOCKET_URL,
       reconnectDelay: 5000,
       beforeConnect: () => {
         client.connectHeaders = { Authorization: `Bearer ${getSession()?.token}` };

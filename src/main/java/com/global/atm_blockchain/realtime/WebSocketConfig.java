@@ -48,6 +48,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final SessionService sessions;
     private final ClientIpResolver clientIpResolver;
     private final String[] allowedOrigins;
+    private final boolean behindRewrite;
     // Enough for many open tabs
     private final ConnectionLimit connections = new ConnectionLimit(10);
 
@@ -57,6 +58,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         this.sessions = sessions;
         this.clientIpResolver = clientIpResolver;
         this.allowedOrigins = properties.cors().allowedOrigins().toArray(String[]::new);
+        this.behindRewrite = !properties.network().proxySecret().isBlank();
     }
 
     @Override
@@ -128,7 +130,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         if (header != null && header.startsWith("Bearer ") && address != null) {
             try {
                 JwtUtil.AccessClaims claims = jwtUtil.parse(header.substring(7));
-                if (sessions.findUsable(claims, address).isPresent()) {
+                // Behind the web host's rewrite this socket takes another path than the sign-in did,
+                // so its address need not match. It can only listen to the user's own events
+                var session = behindRewrite ? sessions.findOpen(claims) : sessions.findUsable(claims, address);
+                if (session.isPresent()) {
                     String username = claims.username();
                     return () -> username;
                 }

@@ -59,9 +59,8 @@ services:
       MAX_CONNECTIONS: ${MAX_CONNECTIONS:-70000}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-40}
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
-      # Plain HTTP on one machine, not the two hosted sites of production
-      AUTH_COOKIE_SAMESITE: Lax
-      AUTH_COOKIE_PARTITIONED: "false"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      # Plain HTTP on one machine
       APP_AUTH_COOKIE_SECURE: "false"
       WEBAUTHN_RP_ID: localhost
       WEBAUTHN_ORIGINS: http://localhost:5173

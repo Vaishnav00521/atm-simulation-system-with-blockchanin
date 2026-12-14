@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
 
 /**
  * Moving money. Every request needs an Idempotency-Key header (a new random value per
- * intended payment): sending the same request again returns the first result.
+ * intended payment): sending the same request again returns the first result. Withdrawals and
+ * transfers also need an approval, in the X-Approval header; see ApprovalController.
  */
 @RestController
 @RequestMapping("/api/payments")
@@ -46,22 +47,26 @@ public class PaymentController {
     public ResponseEntity<TransactionView> deposit(Principal principal, HttpServletRequest http,
                                                    @RequestHeader(value = KEY_HEADER, required = false) String key,
                                                    @Valid @RequestBody PaymentRequest request) {
-        return pay(principal, http, key, PaymentType.DEPOSIT, request.currency(), request.amount(), null);
+        return pay(principal, http, key, null, PaymentType.DEPOSIT, request.currency(), request.amount(), null);
     }
 
     @PostMapping("/withdraw")
     public ResponseEntity<TransactionView> withdraw(Principal principal, HttpServletRequest http,
                                                     @RequestHeader(value = KEY_HEADER, required = false) String key,
+                                                    @RequestHeader(value = ApprovalController.HEADER, required = false)
+                                                    String approval,
                                                     @Valid @RequestBody PaymentRequest request) {
-        return pay(principal, http, key, PaymentType.WITHDRAW, request.currency(), request.amount(), null);
+        return pay(principal, http, key, approval, PaymentType.WITHDRAW, request.currency(), request.amount(), null);
     }
 
     /** Moves money to another user of this application. */
     @PostMapping("/transfer")
     public ResponseEntity<TransactionView> transfer(Principal principal, HttpServletRequest http,
                                                     @RequestHeader(value = KEY_HEADER, required = false) String key,
+                                                    @RequestHeader(value = ApprovalController.HEADER, required = false)
+                                                    String approval,
                                                     @Valid @RequestBody TransferRequest request) {
-        return pay(principal, http, key, PaymentType.TRANSFER, request.currency(), request.amount(),
+        return pay(principal, http, key, approval, PaymentType.TRANSFER, request.currency(), request.amount(),
                 request.recipient());
     }
 
@@ -73,12 +78,12 @@ public class PaymentController {
     }
 
     private ResponseEntity<TransactionView> pay(Principal principal, HttpServletRequest http, String key,
-                                                PaymentType type, String currency, BigDecimal amount,
+                                                String approval, PaymentType type, String currency, BigDecimal amount,
                                                 String recipient) {
         requireKey(key);
         money.requireCurrency(currency);
         PaymentResult result = payments.execute(new PaymentCommand(principal.getName(), type,
-                amount, recipient, key, clientIpResolver.resolve(http)));
+                amount, recipient, key, clientIpResolver.resolve(http), approval, false));
         return ResponseEntity.ok()
                 .header(REPLAYED_HEADER, String.valueOf(result.replayed()))
                 .body(result.transaction());

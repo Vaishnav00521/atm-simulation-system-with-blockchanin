@@ -66,6 +66,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         if (path.startsWith("/api/auth/precheck")) {
             return take(response, "precheck|" + ip, allowed.precheckPerIp(), MINUTE, path);
         }
+        // Approvals carry authenticator codes. A bucket of their own, the size of the payments one
+        if (post && path.startsWith("/api/approvals/")) {
+            return take(response, "approvals|" + ip, allowed.paymentsPerIp(), MINUTE, path)
+                    && (account == null || take(response, "approvals-account|" + account,
+                    allowed.paymentsPerAccount(), MINUTE, path));
+        }
         if (post && movesMoney(path)) {
             boolean allowedNow = take(response, "payments|" + ip, allowed.paymentsPerIp(), MINUTE, path)
                     && (account == null || take(response, "payments-account|" + account,

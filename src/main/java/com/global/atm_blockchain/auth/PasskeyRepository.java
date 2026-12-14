@@ -18,4 +18,6 @@ public interface PasskeyRepository extends JpaRepository<Passkey, Long> {
     Optional<Passkey> findByIdAndUser_Id(Long id, Long userId);
 
     List<Passkey> findByUser_IdOrderById(Long userId);
+
+    boolean existsByUser_Id(Long userId);
 }

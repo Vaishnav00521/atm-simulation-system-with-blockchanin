@@ -1,5 +1,6 @@
 package com.global.atm_blockchain.controller;
 
+import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.auth.TwoFactorService;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.User;
@@ -22,7 +23,11 @@ public class TotpController {
     private final TotpService totpService;
     private final UserRepository userRepository;
 
-    public TotpController(TwoFactorService twoFactor, TotpService totpService, UserRepository userRepository) {
+    private final Approvals approvals;
+
+    public TotpController(TwoFactorService twoFactor, TotpService totpService, UserRepository userRepository,
+                          Approvals approvals) {
+        this.approvals = approvals;
         this.twoFactor = twoFactor;
         this.totpService = totpService;
         this.userRepository = userRepository;
@@ -37,8 +42,14 @@ public class TotpController {
 
     /** Step 1: a new secret and its QR code URI. Nothing is switched on yet. */
     @PostMapping("/setup")
-    public Map<String, String> setup(Principal principal, @RequestBody Proof proof) {
+    public Map<String, String> setup(Principal principal, @RequestBody Proof proof,
+                                     @RequestHeader(value = ApprovalController.HEADER, required = false)
+                                     String approval) {
         User user = currentUser(principal);
+        // Someone with a passkey proves it before a second way of approving appears
+        if (!Boolean.TRUE.equals(user.getTotpEnabled()) && approvals.methods(user).passkey()) {
+            approvals.consume(user, Approvals.Terms.SECURITY_CHANGE, approval, null);
+        }
         String secret = twoFactor.beginSetup(user, proof.password());
         return Map.of("secret", secret, "qrUri", totpService.getQrCodeUri(user.getUsername(), secret));
     }

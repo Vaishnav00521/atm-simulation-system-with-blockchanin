@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { PASSWORD, enterPassword, newUsername, register, signOut, totp } from './support';
+import {
+  PASSWORD, enterPassword, newUsername, register, signOut, totp, virtualAuthenticator,
+} from './support';
 
 test('register, stay signed in across a reload, sign out and back in', async ({ page }) => {
   const username = newUsername();
@@ -87,18 +89,7 @@ test('the phrase and the password can be changed, each only with the password', 
 });
 
 test('add a passkey and sign in with it', async ({ context, page }) => {
-  const devtools = await context.newCDPSession(page);
-  await devtools.send('WebAuthn.enable');
-  await devtools.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
+  await virtualAuthenticator(context, page);
   const username = newUsername();
   await register(page, username);
 

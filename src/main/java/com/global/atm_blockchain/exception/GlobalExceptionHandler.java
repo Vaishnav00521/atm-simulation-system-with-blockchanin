@@ -31,7 +31,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ProblemDetail handleApiException(ApiException ex) {
-        return Problems.of(ex.getStatus(), ex.getMessage());
+        ProblemDetail problem = Problems.of(ex.getStatus(), ex.getMessage());
+        if (ex.getCode() != null) {
+            problem.setProperty("code", ex.getCode());
+        }
+        return problem;
     }
 
     @ExceptionHandler(VelocityLimitExceededException.class)

@@ -126,6 +126,13 @@ public class TwoFactorService {
         return codes;
     }
 
+    /** A code from the app itself: a recovery code is for signing in, not for approving. */
+    @Transactional
+    public void requireAuthenticatorCode(User user, String code) {
+        requireEnabled(user, true);
+        requireCode(user, code);
+    }
+
     private void requireCode(User user, String code) {
         limits.beginConfirmation(user.getUsername());
         if (!acceptCode(user, code)) {

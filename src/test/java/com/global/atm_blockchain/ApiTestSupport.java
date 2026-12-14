@@ -1,8 +1,11 @@
 package com.global.atm_blockchain;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.auth.SessionService;
+import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -32,6 +35,7 @@ abstract class ApiTestSupport extends LedgerTestSupport {
     @Autowired protected MockMvc mvc;
     @Autowired protected SessionService sessions;
     @Autowired protected ObjectMapper json;
+    @Autowired protected Approvals approvals;
 
     /** Sends as the user, each time from a new address so the rate limit stays out of the way. */
     protected MockHttpServletResponse send(User user, MockHttpServletRequestBuilder request) throws Exception {
@@ -51,7 +55,49 @@ abstract class ApiTestSupport extends LedgerTestSupport {
         if (key != null) {
             request.header("Idempotency-Key", key);
         }
+        if (!path.equals("deposit")) {
+            approve(user, request, path.equals("transfer") ? "TRANSFER" : "WITHDRAW", body);
+        }
         return send(user, request);
+    }
+
+    /** Creates a schedule, approved as the person would approve it. */
+    protected MockHttpServletResponse schedule(User user, String body) throws Exception {
+        MockHttpServletRequestBuilder request = post("/api/schedules").content(body);
+        JsonNode asked = parsed(body);
+        if (asked != null && !"DEPOSIT".equals(asked.path("type").asText())) {
+            approve(user, request, asked.path("type").asText(), body);
+        }
+        return send(user, request);
+    }
+
+    /*
+     * Attaches an approval of what the body asks for, made directly: ApprovalTest covers how one is
+     * earned. A body that could never be approved goes without, and is refused for its own reason.
+     */
+    private void approve(User user, MockHttpServletRequestBuilder request, String type, String body) {
+        JsonNode asked = parsed(body);
+        if (asked == null) {
+            return;
+        }
+        String recipient = asked.hasNonNull("recipient") ? asked.get("recipient").asText()
+                : asked.path("targetAddress").asText(null);
+        String cron = asked.path("cronExpression").asText(null);
+        try {
+            Approvals.Terms terms = approvals.terms(type, asked.path("amount").decimalValue(), recipient, cron);
+            request.header("X-Approval",
+                    approvals.grant(user, terms, Approvals.Method.TOTP, "test").approvalId().toString());
+        } catch (ApiException cannotBeApproved) {
+            // left to the request to report
+        }
+    }
+
+    private JsonNode parsed(String body) {
+        try {
+            return json.readTree(body);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
     }
 
     protected static String money(String amount) {

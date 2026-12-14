@@ -8,6 +8,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** The whole passkey ceremony, with a software authenticator in place of the browser. */
 class PasskeyTest extends AuthTestSupport {
@@ -25,12 +26,6 @@ class PasskeyTest extends AuthTestSupport {
                                                        SoftwareAuthenticator authenticator) throws Exception {
         return browser.postJson(REGISTER + "finish", Map.of("ceremonyId", options.get("ceremonyId").asText(),
                 "responseJson", authenticator.create(options), "label", "Test key"));
-    }
-
-    private SoftwareAuthenticator addPasskey(Browser browser) throws Exception {
-        SoftwareAuthenticator authenticator = new SoftwareAuthenticator();
-        assertStatus(200, finishRegistration(browser, startRegistration(browser), authenticator));
-        return authenticator;
     }
 
     private JsonNode startSignIn(Browser browser, String username) throws Exception {
@@ -65,13 +60,16 @@ class PasskeyTest extends AuthTestSupport {
         String username = newUsername();
         Browser owner = registered(username);
         SoftwareAuthenticator laptop = addPasskey(owner);
-        SoftwareAuthenticator phone = addPasskey(owner);
+        SoftwareAuthenticator phone = addPasskey(owner, laptop);
 
         assertStatus(200, signIn(new Browser(), username, laptop));
         assertStatus(200, signIn(new Browser(), username, phone));
         assertEquals(2, read(owner.send(get("/api/auth/webauthn/credentials"))).size());
         // The next registration tells the browser which ones it already has
-        assertEquals(2, startRegistration(owner).at("/publicKey/excludeCredentials").size());
+        String approval = approveWithPasskey(owner, laptop, Map.of("type", "CHANGE_SECURITY"));
+        MockHttpServletResponse next = owner.send(post(REGISTER + "start").header("X-Approval", approval)
+                .content(json.writeValueAsString(Map.of("password", PASSWORD))));
+        assertEquals(2, read(next).at("/publicKey/excludeCredentials").size());
     }
 
     @Test
@@ -108,6 +106,7 @@ class PasskeyTest extends AuthTestSupport {
         String username = newUsername();
         Browser owner = registered(username);
         SoftwareAuthenticator authenticator = addPasskey(owner);
+        String realOrigin = authenticator.origin;
 
         authenticator.origin = "http://localhost:6666";
         assertStatus(401, signIn(new Browser(), username, authenticator));
@@ -116,7 +115,11 @@ class PasskeyTest extends AuthTestSupport {
 
         SoftwareAuthenticator other = new SoftwareAuthenticator();
         other.origin = "https://evil.example";
-        assertStatus(400, finishRegistration(owner, startRegistration(owner), other));
+        authenticator.origin = realOrigin;
+        String approval = approveWithPasskey(owner, authenticator, Map.of("type", "CHANGE_SECURITY"));
+        JsonNode another = read(owner.send(post(REGISTER + "start").header("X-Approval", approval)
+                .content(json.writeValueAsString(Map.of("password", PASSWORD)))));
+        assertStatus(400, finishRegistration(owner, another, other));
     }
 
     @Test
@@ -192,7 +195,9 @@ class PasskeyTest extends AuthTestSupport {
         assertStatus(404, someoneElse.postJson(remove, Map.of("password", PASSWORD)));
         assertStatus(200, signIn(new Browser(), username, authenticator));
 
-        assertStatus(200, owner.postJson(remove, Map.of("password", PASSWORD)));
+        String approval = approveWithPasskey(owner, authenticator, Map.of("type", "CHANGE_SECURITY"));
+        assertStatus(200, owner.send(post(remove).header("X-Approval", approval)
+                .content(json.writeValueAsString(Map.of("password", PASSWORD)))));
 
         assertStatus(401, signIn(new Browser(), username, authenticator));
     }

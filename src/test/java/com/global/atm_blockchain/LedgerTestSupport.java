@@ -37,9 +37,10 @@ abstract class LedgerTestSupport {
         return registration.register(user, new BigDecimal(balance));
     }
 
+    /** Moves money without the approval step, which ApprovalTest covers: these test the ledger. */
     protected PaymentResult pay(User user, PaymentType type, String amount, String recipient, String key) {
         return payments.execute(new PaymentCommand(user.getUsername(), type, new BigDecimal(amount),
-                recipient, key, "test"));
+                recipient, key, "test", null, true));
     }
 
     protected static String newKey() {

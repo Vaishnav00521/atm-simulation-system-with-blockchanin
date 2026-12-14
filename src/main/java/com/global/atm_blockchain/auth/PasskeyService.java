@@ -38,6 +38,8 @@ public class PasskeyService {
 
     private record Registration(String username, PublicKeyCredentialCreationOptions options) {}
 
+    private record Approval(String username, AssertionRequest request, Approvals.Terms terms) {}
+
     private final UserRepository users;
     private final PasskeyRepository passkeys;
     private final JwtUtil jwtUtil;
@@ -46,6 +48,8 @@ public class PasskeyService {
     private final ChallengeStore<Registration> registrations =
             new ChallengeStore<>(CHALLENGE_LIFETIME, System::nanoTime);
     private final ChallengeStore<AssertionRequest> assertions =
+            new ChallengeStore<>(CHALLENGE_LIFETIME, System::nanoTime);
+    private final ChallengeStore<Approval> approvals =
             new ChallengeStore<>(CHALLENGE_LIFETIME, System::nanoTime);
 
     PasskeyService(UserRepository users, PasskeyRepository passkeys, YubicoCredentials credentials,
@@ -135,9 +139,42 @@ public class PasskeyService {
     /** The user who proved possession of one of their passkeys, if anyone did. */
     public Optional<User> finishAuthentication(String ceremonyId, String responseJson) {
         AssertionRequest request = assertions.take(ceremonyId).orElse(null);
-        if (request == null) {
-            return Optional.empty();
+        return request == null ? Optional.empty() : verify(request, responseJson).map(Passkey::getUser);
+    }
+
+    /** A challenge for one of this user's passkeys, to approve exactly these terms. */
+    public ObjectNode startApproval(User user, Approvals.Terms terms) {
+        if (passkeys.findByUser_IdOrderById(user.getId()).isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "You have no passkey");
         }
+        AssertionRequest request = relyingParty.startAssertion(StartAssertionOptions.builder()
+                .username(user.getUsername())
+                .userVerification(UserVerificationRequirement.REQUIRED)
+                .build());
+        try {
+            return ceremony(approvals.put(new Approval(user.getUsername(), request, terms)),
+                    request.toCredentialsGetJson());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The terms that were approved, if this user's passkey signed the challenge made for them. */
+    public Approvals.Terms finishApproval(User user, String ceremonyId, String responseJson) {
+        Approval pending = approvals.take(ceremonyId)
+                .filter(approval -> approval.username().equals(user.getUsername()))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
+                        "The approval request expired. Please try again."));
+        boolean own = responseJson != null && verify(pending.request(), responseJson)
+                .filter(passkey -> passkey.getUser().getId().equals(user.getId()))
+                .isPresent();
+        if (!own) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "The passkey was not accepted");
+        }
+        return pending.terms();
+    }
+
+    private Optional<Passkey> verify(AssertionRequest request, String responseJson) {
         try {
             AssertionResult result = relyingParty.finishAssertion(FinishAssertionOptions.builder()
                     .request(request)
@@ -149,7 +186,7 @@ public class PasskeyService {
             return passkeys.findByCredentialId(result.getCredential().getCredentialId().getBytes()).map(passkey -> {
                 passkey.used(result.getSignatureCount());
                 passkeys.save(passkey);
-                return passkey.getUser();
+                return passkey;
             });
         } catch (AssertionFailedException | IOException | IllegalArgumentException | IllegalStateException e) {
             log.warn("Passkey authentication rejected", e);
@@ -162,9 +199,13 @@ public class PasskeyService {
     }
 
     public void remove(User user, Long passkeyId) {
-        Passkey passkey = passkeys.findByIdAndUser_Id(passkeyId, user.getId())
+        passkeys.delete(requireOwn(user, passkeyId));
+    }
+
+    /** Someone else's passkey looks the same as a missing one. */
+    public Passkey requireOwn(User user, Long passkeyId) {
+        return passkeys.findByIdAndUser_Id(passkeyId, user.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Passkey not found"));
-        passkeys.delete(passkey);
     }
 
     private ObjectNode ceremony(String ceremonyId, String optionsJson) throws JsonProcessingException {

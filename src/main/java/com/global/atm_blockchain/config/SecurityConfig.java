@@ -73,6 +73,7 @@ public class SecurityConfig {
                                 "/api/auth/webauthn/authenticate/start",
                                 "/api/auth/webauthn/authenticate/finish").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(errors -> errors
@@ -96,7 +97,7 @@ public class SecurityConfig {
         // Only the listed frontends may call the API (see app.cors.allowed-origins)
         configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Cache-Control", "Content-Type", "X-Requested-With", "X-Request-Id", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Cache-Control", "Content-Type", "X-CSRF-Token", "X-Request-Id", "Idempotency-Key", "X-Approval"));
         configuration.setExposedHeaders(List.of("Authorization", "X-Request-Id", "Retry-After", "Idempotent-Replayed"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);

@@ -59,14 +59,17 @@ export const refreshMoney = () =>
  */
 export const usePaymentPost = () => {
   const unsettled = useRef(null);
-  return async (url, body) => {
+  return async (url, body, approvalId) => {
     const request = url + JSON.stringify(body);
     if (unsettled.current?.request !== request) {
       unsettled.current = { request, key: crypto.randomUUID() };
     }
     try {
       const { data } = await api.post(url, body, {
-        headers: { 'Idempotency-Key': unsettled.current.key },
+        headers: {
+          'Idempotency-Key': unsettled.current.key,
+          ...(approvalId && { 'X-Approval': approvalId }),
+        },
       });
       unsettled.current = null;
       return data;

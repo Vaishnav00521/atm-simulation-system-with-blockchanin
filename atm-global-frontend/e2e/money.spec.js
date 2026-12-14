@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { newUsername, register } from './support';
+import {
+  approveWithPasskey, enableAuthenticator, newUsername, register, registerWithPasskey, totp,
+} from './support';
 
 const history = (page) => page.getByRole('region', { name: 'Transaction history' });
 const rows = (page) => history(page).locator('tbody tr');
@@ -9,15 +11,17 @@ const balanceOf = (page) => stat(page, 'Account balance');
 
 const amountOf = async (locator) => Number((await locator.innerText()).replace(/[^0-9.]/g, ''));
 
-test('withdraw, then find it in the history with its receipt', async ({ page }) => {
-  await register(page, newUsername());
+test('withdraw, then find it in the history with its receipt', async ({ context, page }) => {
+  await registerWithPasskey(context, page, newUsername());
   await expect(balanceOf(page)).toHaveText('₹1,00,000.00');
   await expect(stat(page, 'Left to withdraw today')).toHaveText('₹50,000.00');
   const before = await amountOf(balanceOf(page));
 
   await page.getByRole('textbox', { name: 'Amount' }).or(page.getByRole('spinbutton', { name: 'Amount' })).fill('40');
   await page.getByRole('button', { name: 'Withdraw now' }).click();
-  const overlay = page.getByRole('dialog', { name: 'Withdraw' });
+  await expect(page.getByRole('dialog', { name: 'Approve withdrawal' })).toContainText('₹40.00');
+  await approveWithPasskey(page);
+  const overlay = page.getByRole('dialog', { name: 'Withdraw', exact: true });
   await expect(overlay.getByText('Transaction complete')).toBeVisible();
   await overlay.getByRole('button', { name: 'Close' }).click();
 
@@ -42,7 +46,7 @@ test('withdraw, then find it in the history with its receipt', async ({ page }) 
   expect((await readFile(await receipt.path())).subarray(0, 5).toString()).toBe('%PDF-');
 });
 
-test('a transfer appears on the recipient’s screen without a reload', async ({ browser, page }) => {
+test('a transfer appears on the recipient’s screen without a reload', async ({ browser, context, page }) => {
   const recipient = newUsername();
   const elsewhere = await browser.newContext();
   const theirs = await elsewhere.newPage();
@@ -51,12 +55,14 @@ test('a transfer appears on the recipient’s screen without a reload', async ({
   // A new account starts with play money: wait for that history, or the count can be taken too early
   await expect(rows(theirs).first()).toBeVisible();
   const before = await rows(theirs).count();
-  await register(page, newUsername());
+  await registerWithPasskey(context, page, newUsername());
 
   await page.getByRole('tab', { name: 'Transfer' }).click();
   await page.getByRole('spinbutton', { name: 'Amount' }).fill('7');
   await page.getByRole('textbox', { name: 'Recipient username' }).fill(recipient);
   await page.getByRole('button', { name: 'Transfer now' }).click();
+  await expect(page.getByRole('dialog', { name: 'Approve transfer' })).toContainText(recipient);
+  await approveWithPasskey(page);
   await expect(page.getByText('Transaction complete')).toBeVisible();
 
   await expect(rows(theirs)).toHaveCount(before + 1);
@@ -64,8 +70,8 @@ test('a transfer appears on the recipient’s screen without a reload', async ({
   await elsewhere.close();
 });
 
-test('the assistant proposes a payment and nothing moves until it is confirmed', async ({ page }) => {
-  await register(page, newUsername());
+test('the assistant proposes a payment and nothing moves until it is confirmed', async ({ context, page }) => {
+  await registerWithPasskey(context, page, newUsername());
   await expect(balanceOf(page)).toHaveText(/₹/);
   const before = await amountOf(balanceOf(page));
   await page.getByRole('button', { name: 'Ask Lisa' }).click();
@@ -84,8 +90,43 @@ test('the assistant proposes a payment and nothing moves until it is confirmed',
 
   await say('withdraw 15');
   await confirm.getByRole('button', { name: 'Confirm' }).click();
+  await approveWithPasskey(page);
   await expect(chat.getByText(/Done\. Reference TXN-/)).toBeVisible();
   await expect.poll(() => amountOf(balanceOf(page))).toBeCloseTo(before - 15, 2);
+});
+
+test('without a passkey or authenticator nothing can be withdrawn', async ({ page }) => {
+  await register(page, newUsername());
+  await expect(balanceOf(page)).toHaveText('₹1,00,000.00');
+  await expect(page.getByRole('link', { name: 'add a passkey or an authenticator app' })).toBeVisible();
+
+  await page.getByRole('spinbutton', { name: 'Amount' }).fill('40');
+  await page.getByRole('button', { name: 'Withdraw now' }).click();
+
+  await expect(page.getByRole('dialog', { name: 'Withdraw', exact: true })).toContainText('authenticator app');
+  await expect(balanceOf(page)).toHaveText('₹1,00,000.00');
+});
+
+test('the authenticator code approves a withdrawal, and cancelling moves nothing', async ({ page }) => {
+  await register(page, newUsername());
+  const secret = await enableAuthenticator(page);
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await expect(balanceOf(page)).toHaveText('₹1,00,000.00');
+
+  const amount = page.getByRole('spinbutton', { name: 'Amount' });
+  const approval = page.getByRole('dialog', { name: 'Approve withdrawal' });
+  await amount.fill('25');
+  await page.getByRole('button', { name: 'Withdraw now' }).click();
+  await approval.getByRole('button', { name: 'Cancel' }).click();
+  await expect(approval).toHaveCount(0);
+  await expect(balanceOf(page)).toHaveText('₹1,00,000.00');
+
+  await page.getByRole('button', { name: 'Withdraw now' }).click();
+  await approval.getByLabel('Authenticator code').fill(totp(secret));
+  await approval.getByRole('button', { name: 'Approve', exact: true }).click();
+
+  await expect(page.getByText('Transaction complete')).toBeVisible();
+  await expect.poll(() => amountOf(balanceOf(page))).toBeCloseTo(99_975, 2);
 });
 
 test('a withdrawal over the daily limit is refused and nothing moves', async ({ page }) => {
@@ -95,17 +136,18 @@ test('a withdrawal over the daily limit is refused and nothing moves', async ({ 
   await page.getByRole('spinbutton', { name: 'Amount' }).fill('50000.01');
   await page.getByRole('button', { name: 'Withdraw now' }).click();
 
-  await expect(page.getByRole('dialog', { name: 'Withdraw' })).toContainText(/limit/i);
+  await expect(page.getByRole('dialog', { name: 'Withdraw', exact: true })).toContainText(/limit/i);
   await expect(balanceOf(page)).toHaveText('₹1,00,000.00');
 });
 
-test('a scheduled payment is listed in rupees and can be cancelled', async ({ page }) => {
-  await register(page, newUsername());
+test('a scheduled payment is approved, listed in rupees and can be cancelled', async ({ context, page }) => {
+  await registerWithPasskey(context, page, newUsername());
   await page.getByRole('link', { name: 'Scheduled Payments' }).click();
   await page.getByRole('button', { name: 'New Schedule' }).click();
   await page.locator('form select').first().selectOption('WITHDRAW');
   await page.getByPlaceholder('0.00').fill('250');
   await page.getByRole('button', { name: 'Activate Schedule' }).click();
+  await approveWithPasskey(page);
 
   await expect(page.getByRole('cell', { name: '₹250.00' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel schedule' }).click();

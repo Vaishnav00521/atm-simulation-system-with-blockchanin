@@ -5,6 +5,7 @@ import api from '../api/axiosClient';
 import { queryClient, useConfig, useSchedules } from '../api/queries';
 import { errorMessage } from '../api/errors';
 import { formatAmount } from '../format';
+import { approvalHeader, useApproval } from '../hooks/useApproval';
 
 // Spring cron: second minute hour day-of-month month day-of-week. Runs use the server's clock.
 const FREQUENCIES = [
@@ -15,6 +16,7 @@ const FREQUENCIES = [
 
 const ScheduledTransactions = () => {
   const [problem, setProblem] = useState('');
+  const { withApproval, dialog } = useApproval();
   const query = useSchedules();
   const schedules = query.data ?? [];
   const loading = query.isPending;
@@ -40,14 +42,16 @@ const ScheduledTransactions = () => {
         targetAddress: type === 'TRANSFER' ? targetAddress : null,
         cronExpression
       };
-      await api.post('/api/schedules', payload);
+      // Money leaving later with nobody there is approved now
+      const terms = { type, amount, recipient: payload.targetAddress ?? undefined, cronExpression };
+      await withApproval(terms, (approvalId) => api.post('/api/schedules', payload, approvalHeader(approvalId)));
       setProblem('');
       setShowForm(false);
       setAmount('');
       setTargetAddress('');
       reload();
     } catch (err) {
-      setProblem(errorMessage(err, 'Failed to schedule transaction.'));
+      if (!err.cancelled) setProblem(errorMessage(err, 'Failed to schedule transaction.'));
     }
   };
 
@@ -80,6 +84,8 @@ const ScheduledTransactions = () => {
           <Plus size={20} /> {showForm ? 'Cancel Form' : 'New Schedule'}
         </button>
       </div>
+
+      {dialog}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl flex items-center gap-3 font-bold">

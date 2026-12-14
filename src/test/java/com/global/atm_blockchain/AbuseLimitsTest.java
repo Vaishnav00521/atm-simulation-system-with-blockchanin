@@ -109,7 +109,7 @@ class AbuseLimitsTest extends LedgerTestSupport {
     @Test
     void aPersonCannotQueueEndlessSchedules() throws Exception {
         User user = newUser("0");
-        String schedule = "{\"type\":\"WITHDRAW\",\"amount\":1,\"cronExpression\":\"0 0 0 * * *\"}";
+        String schedule = "{\"type\":\"DEPOSIT\",\"amount\":1,\"cronExpression\":\"0 0 0 * * *\"}";
         for (int i = 0; i < 20; i++) {
             assertEquals(200, status(user, post("/api/schedules").content(schedule)));
         }

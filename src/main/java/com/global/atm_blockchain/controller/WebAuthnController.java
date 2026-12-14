@@ -1,6 +1,7 @@
 package com.global.atm_blockchain.controller;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.auth.LoginCompletion;
 import com.global.atm_blockchain.auth.Passkey;
 import com.global.atm_blockchain.auth.PasskeyService;
@@ -38,10 +39,12 @@ public class WebAuthnController {
     private final UserRepository users;
     private final AuditLogService auditLogService;
     private final ClientIpResolver clientIpResolver;
+    private final Approvals approvals;
 
     public WebAuthnController(PasskeyService passkeys, PasswordConfirmation passwords, LoginCompletion loginCompletion,
                               UserRepository users, AuditLogService auditLogService,
-                              ClientIpResolver clientIpResolver) {
+                              ClientIpResolver clientIpResolver, Approvals approvals) {
+        this.approvals = approvals;
         this.passkeys = passkeys;
         this.passwords = passwords;
         this.loginCompletion = loginCompletion;
@@ -50,12 +53,19 @@ public class WebAuthnController {
         this.clientIpResolver = clientIpResolver;
     }
 
-    // Registration needs a login and the password, and always applies to the logged-in user
+    // Registration needs a login and the password, and always applies to the logged-in user. Once
+    // there is a second factor, adding or removing one also needs an approval made with it:
+    // otherwise a stolen password would be enough to add a passkey and approve with that
 
     @PostMapping("/register/start")
-    public ObjectNode startRegistration(Principal principal, @RequestBody Answer body) {
+    public ObjectNode startRegistration(Principal principal, @RequestBody Answer body,
+                                        @RequestHeader(value = ApprovalController.HEADER, required = false)
+                                        String approval) {
         User user = currentUser(principal);
         passwords.require(user, body.password());
+        if (approvals.methods(user).any()) {
+            approvals.consume(user, Approvals.Terms.SECURITY_CHANGE, approval, null);
+        }
         return passkeys.startRegistration(user);
     }
 
@@ -99,9 +109,12 @@ public class WebAuthnController {
 
     @PostMapping("/credentials/{id}/remove")
     public Map<String, String> remove(Principal principal, @PathVariable Long id, @RequestBody Answer body,
-                                      HttpServletRequest request) {
+                                      @RequestHeader(value = ApprovalController.HEADER, required = false)
+                                      String approval, HttpServletRequest request) {
         User user = currentUser(principal);
         passwords.require(user, body.password());
+        passkeys.requireOwn(user, id);
+        approvals.consume(user, Approvals.Terms.SECURITY_CHANGE, approval, null);
         passkeys.remove(user, id);
         auditLogService.logSuccess(user.getUsername(), "WEBAUTHN_REMOVE", "Removed a passkey",
                 clientIpResolver.resolve(request));

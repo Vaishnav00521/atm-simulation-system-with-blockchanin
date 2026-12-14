@@ -1,6 +1,7 @@
 package com.global.atm_blockchain.payment;
 
 import com.global.atm_blockchain.account.Money;
+import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.config.properties.AppProperties;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.exception.VelocityLimitExceededException;
@@ -30,8 +31,9 @@ import java.util.UUID;
 
 /**
  * The only code that changes balances. A movement is one database transaction that claims
- * the idempotency key, locks the accounts, checks limits and funds, and writes the
- * transaction, the balances, the audit event and both ledger entries together.
+ * the idempotency key, locks the accounts, checks limits and funds, spends the user's
+ * approval, and writes the transaction, the balances, the audit event and both ledger entries
+ * together.
  */
 @Service
 public class PaymentService {
@@ -46,6 +48,7 @@ public class PaymentService {
     private final TransactionRepository transactions;
     private final LedgerWriter ledger;
     private final VelocityPolicy velocity;
+    private final Approvals approvals;
     private final Money money;
     private final AuditLogService audit;
     private final ApplicationEventPublisher events;
@@ -54,13 +57,14 @@ public class PaymentService {
     private final boolean demoDeposits;
 
     public PaymentService(UserRepository users, TransactionRepository transactions, LedgerWriter ledger,
-                          VelocityPolicy velocity, Money money, AuditLogService audit,
+                          VelocityPolicy velocity, Approvals approvals, Money money, AuditLogService audit,
                           ApplicationEventPublisher events, AppProperties properties, DataSource dataSource,
                           PlatformTransactionManager transactionManager) {
         this.users = users;
         this.transactions = transactions;
         this.ledger = ledger;
         this.velocity = velocity;
+        this.approvals = approvals;
         this.money = money;
         this.audit = audit;
         this.events = events;
@@ -83,8 +87,11 @@ public class PaymentService {
             return inTransaction.execute(status -> move(command, amount));
         } catch (ApiException | VelocityLimitExceededException refused) {
             // Outside the rolled-back transaction, so the refusal stays on record
-            audit.logFailure(command.username(), command.type() + "_FAILED",
-                    shorten(describe(command) + " | " + refused.getMessage()), command.clientIp());
+            // Being asked to approve is a step of paying, not a failed payment
+            if (!(refused instanceof ApiException api && Approvals.REQUIRED.equals(api.getCode()))) {
+                audit.logFailure(command.username(), command.type() + "_FAILED",
+                        shorten(describe(command) + " | " + refused.getMessage()), command.clientIp());
+            }
             throw refused;
         }
     }
@@ -133,6 +140,14 @@ public class PaymentService {
         }
 
         Transaction tx = save(command.type(), amount, payer, payee);
+        // Money leaving needs the user's approval of exactly this; a refusal undoes everything above
+        if (payer != null && !command.standingOrder()) {
+            Approvals.Action action = command.type() == PaymentType.TRANSFER
+                    ? Approvals.Action.TRANSFER : Approvals.Action.WITHDRAW;
+            approvals.consume(user, Approvals.Terms.payment(action, amount,
+                            recipient == null ? null : recipient.getUsername(), null),
+                    command.approvalId(), tx.getId());
+        }
         List<LedgerWriter.Side> sides = new ArrayList<>(2);
         sides.add(payer == null ? bankSide(amount.negate()) : customerSide(locked, payer, amount.negate()));
         sides.add(payee == null ? bankSide(amount) : customerSide(locked, payee, amount));

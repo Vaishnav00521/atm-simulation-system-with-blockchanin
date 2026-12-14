@@ -14,14 +14,18 @@ import java.time.Duration;
  * @param rotationGrace   how long the just-replaced refresh token still works, for
  *                        two tabs refreshing at the same moment
  * @param bindAccessTokenToIp refuse an access token presented from another address
+ * @param approvalTtl     how long an approval of a payment may wait to be used
+ * @param adminUsername   the account that is the administrator; empty for none
  */
 @ConfigurationProperties("app.auth")
 public record AuthProperties(
-        @DefaultValue("15m") Duration accessTokenTtl,
+        @DefaultValue("10m") Duration accessTokenTtl,
         @DefaultValue("7d") Duration refreshTokenTtl,
         @DefaultValue("30d") Duration sessionMaxAge,
         @DefaultValue("10s") Duration rotationGrace,
         @DefaultValue("true") boolean bindAccessTokenToIp,
+        @DefaultValue("3m") Duration approvalTtl,
+        @DefaultValue("") String adminUsername,
         @DefaultValue Cookie cookie) {
 
     public record Cookie(

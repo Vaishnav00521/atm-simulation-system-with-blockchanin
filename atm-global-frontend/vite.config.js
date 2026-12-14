@@ -2,8 +2,16 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
+const api = {
+  '/api': 'http://localhost:8081',
+  '/ws': { target: 'ws://localhost:8081', ws: true },
+}
+
 export default defineConfig({
   plugins: [react()],
+  // As in production, the page and the API are one site
+  server: { proxy: api },
+  preview: { proxy: api },
   define: {
     // Polyfill 'global' for any libraries that expect Node.js globals
     global: 'globalThis',

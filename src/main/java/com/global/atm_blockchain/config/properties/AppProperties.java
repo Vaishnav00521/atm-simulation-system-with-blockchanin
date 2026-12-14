@@ -26,6 +26,9 @@ public record AppProperties(
     /** requireSecrets stops startup when a secret is missing instead of using a random one. */
     public record Security(@DefaultValue("false") boolean requireSecrets) {}
 
-    /** Proxies (CIDR ranges) whose X-Forwarded-For header is believed. */
-    public record Network(@DefaultValue List<String> trustedProxies) {}
+    /**
+     * Proxies (CIDR ranges) whose X-Forwarded-For header is believed. proxySecret is what the
+     * web host's rewrite sends to show that the visitor's address it names can be believed.
+     */
+    public record Network(@DefaultValue List<String> trustedProxies, @DefaultValue("") String proxySecret) {}
 }

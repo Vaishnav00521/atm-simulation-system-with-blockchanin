@@ -222,7 +222,8 @@ class PaymentEndpointTest extends ApiTestSupport {
         payment(user, "withdraw", newKey(), money("400"));
 
         List<String> events = jdbc.queryForList(
-                "select concat(action, ' ', outcome) from audit_log where username = ? order by id",
+                "select concat(action, ' ', outcome) from audit_log where username = ? "
+                        + "and action <> 'APPROVAL_GRANTED' order by id",
                 String.class, user.getUsername());
         assertEquals(List.of("WITHDRAW SUCCESS", "WITHDRAW_FAILED FAILURE"), events);
     }

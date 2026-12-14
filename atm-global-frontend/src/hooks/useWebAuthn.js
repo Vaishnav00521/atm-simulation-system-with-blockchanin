@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../api/axiosClient';
+import { approvalHeader } from './useApproval';
 
 const fromBase64Url = (value) => {
   const padding = '='.repeat((4 - (value.length % 4)) % 4);
@@ -28,6 +29,7 @@ const serialise = (credential, fields) => JSON.stringify({
 });
 
 const messageOf = (error, fallback) => {
+  if (error.cancelled) return '';
   if (error.name === 'NotAllowedError') return 'The passkey request was cancelled or timed out.';
   if (error.name === 'InvalidStateError') return 'This device already has a passkey for this account.';
   return error.response?.data?.message || fallback;
@@ -52,8 +54,10 @@ export const useWebAuthn = () => {
     }
   };
 
-  const registerPasskey = (password, label) => run(async () => {
-    const { data } = await api.post('/api/auth/webauthn/register/start', { password });
+  // Where the account already has a second factor, the server asks for it first
+  const registerPasskey = (password, label, withApproval) => run(async () => {
+    const { data } = await withApproval({ type: 'CHANGE_SECURITY' }, (approvalId) =>
+      api.post('/api/auth/webauthn/register/start', { password }, approvalHeader(approvalId)));
     const credential = await navigator.credentials.create({
       publicKey: {
         ...data.publicKey,
@@ -86,5 +90,22 @@ export const useWebAuthn = () => {
     return finished.data;
   }, 'Passkey sign-in failed.');
 
-  return { isSupported, loading, error, registerPasskey, authenticateWithPasskey };
+  /** Resolves to an approvalId for exactly these terms, or null. */
+  const approveWithPasskey = (terms) => run(async () => {
+    const { data } = await api.post('/api/approvals/passkey/start', terms);
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        ...data.publicKey,
+        challenge: fromBase64Url(data.publicKey.challenge),
+        allowCredentials: withBuffers(data.publicKey.allowCredentials),
+      },
+    });
+    const finished = await api.post('/api/approvals/passkey/finish', {
+      ceremonyId: data.ceremonyId,
+      responseJson: serialise(assertion, ['authenticatorData', 'clientDataJSON', 'signature', 'userHandle']),
+    });
+    return finished.data.approvalId;
+  }, 'The passkey approval failed.');
+
+  return { isSupported, loading, error, registerPasskey, authenticateWithPasskey, approveWithPasskey };
 };

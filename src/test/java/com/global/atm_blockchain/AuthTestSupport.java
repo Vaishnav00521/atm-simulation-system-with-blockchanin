@@ -40,18 +40,23 @@ abstract class AuthTestSupport {
     @Autowired protected UserRepository users;
     @Autowired protected JdbcTemplate jdbc;
 
-    /** Keeps what a browser keeps: an address, the access token and the refresh cookie. */
+    /** Keeps what a browser keeps: an address, the access token and the two cookies. */
     protected final class Browser {
         String address = nextAddress();
         String accessToken;
         String refreshToken;
+        String csrfToken;
 
         MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
             String from = address;
             request.with(r -> {
                 r.setRemoteAddr(from);
                 return r;
-            }).contentType(MediaType.APPLICATION_JSON).header("X-Requested-With", "XMLHttpRequest");
+            }).contentType(MediaType.APPLICATION_JSON);
+            // What the web app does: repeat the readable cookie in a header
+            if (csrfToken != null) {
+                request.header("X-CSRF-Token", csrfToken);
+            }
             if (accessToken != null) {
                 request.header("Authorization", "Bearer " + accessToken);
             }
@@ -68,6 +73,10 @@ abstract class AuthTestSupport {
         }
 
         private void remember(MockHttpServletResponse response) throws Exception {
+            Cookie csrf = response.getCookie("atm_csrf");
+            if (csrf != null) {
+                csrfToken = csrf.getValue().isEmpty() ? null : csrf.getValue();
+            }
             Cookie cookie = response.getCookie("atm_refresh");
             if (cookie != null) {
                 refreshToken = cookie.getValue().isEmpty() ? null : cookie.getValue();
@@ -109,6 +118,33 @@ abstract class AuthTestSupport {
         body.put("password", password);
         body.put("confirmPassword", confirm);
         return browser.postJson("/api/auth/register", body);
+    }
+
+    /** Registers a software passkey, approving it with an earlier one where there is one. */
+    protected SoftwareAuthenticator addPasskey(Browser browser, SoftwareAuthenticator... existing) throws Exception {
+        SoftwareAuthenticator authenticator = new SoftwareAuthenticator();
+        MockHttpServletRequestBuilder start = post("/api/auth/webauthn/register/start")
+                .content(json.writeValueAsString(Map.of("password", PASSWORD)));
+        if (existing.length > 0) {
+            start.header("X-Approval", approveWithPasskey(browser, existing[0], Map.of("type", "CHANGE_SECURITY")));
+        }
+        MockHttpServletResponse started = browser.send(start);
+        assertStatus(200, started);
+        JsonNode options = read(started);
+        assertStatus(200, browser.postJson("/api/auth/webauthn/register/finish", Map.of(
+                "ceremonyId", options.get("ceremonyId").asText(),
+                "responseJson", authenticator.create(options), "label", "Test key")));
+        return authenticator;
+    }
+
+    /** The whole approval ceremony; the result goes in the X-Approval header. */
+    protected String approveWithPasskey(Browser browser, SoftwareAuthenticator authenticator,
+                                        Map<String, Object> terms) throws Exception {
+        JsonNode options = read(browser.postJson("/api/approvals/passkey/start", terms));
+        MockHttpServletResponse finished = browser.postJson("/api/approvals/passkey/finish", Map.of(
+                "ceremonyId", options.get("ceremonyId").asText(), "responseJson", authenticator.get(options)));
+        assertStatus(200, finished);
+        return read(finished).get("approvalId").asText();
     }
 
     /** A new account, signed in on a new browser. */

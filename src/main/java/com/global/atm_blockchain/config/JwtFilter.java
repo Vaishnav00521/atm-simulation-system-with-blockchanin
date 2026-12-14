@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -56,11 +57,13 @@ public class JwtFilter extends OncePerRequestFilter {
             log.debug("Invalid or expired token");
             return;
         }
-        if (sessions.findUsable(claims, clientIpResolver.resolve(request)).isPresent()) {
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(claims.username(), null, List.of());
+        sessions.findUsable(claims, clientIpResolver.resolve(request)).ifPresent(session -> {
+            // The role is read from the database each time, never from the token
+            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                    claims.username(), null,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + session.getUser().getRole())));
             authentication.setDetails(claims);
             SecurityContextHolder.getContext().setAuthentication(authentication);
-        }
+        });
     }
 }

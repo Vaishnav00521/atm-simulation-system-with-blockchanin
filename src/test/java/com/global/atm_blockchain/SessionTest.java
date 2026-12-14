@@ -62,6 +62,35 @@ class SessionTest extends AuthTestSupport {
     }
 
     @Test
+    void theCsrfTokenOfAnotherSessionIsRefused() throws Exception {
+        Browser victim = registered(newUsername());
+        Browser attacker = registered(newUsername());
+        String own = victim.csrfToken;
+
+        victim.csrfToken = attacker.csrfToken;
+        assertStatus(403, victim.send(post("/api/auth/refresh")));
+        assertStatus(403, victim.send(post("/api/auth/logout")));
+
+        victim.csrfToken = own;
+        assertStatus(200, victim.send(post("/api/auth/refresh")));
+    }
+
+    @Test
+    void theCookiesAreStrictAndOnlyTheRefreshTokenIsHidden() throws Exception {
+        Browser browser = new Browser();
+        MockHttpServletResponse response = register(browser, newUsername(), PASSWORD, PASSWORD);
+        var cookies = response.getHeaders("Set-Cookie");
+        String refresh = cookies.stream().filter(c -> c.startsWith("atm_refresh=")).findFirst().orElseThrow();
+        String csrf = cookies.stream().filter(c -> c.startsWith("atm_csrf=")).findFirst().orElseThrow();
+
+        assertTrue(refresh.contains("HttpOnly") && refresh.contains("SameSite=Strict") && refresh.contains("Secure"));
+        assertTrue(!csrf.contains("HttpOnly") && csrf.contains("SameSite=Strict") && csrf.contains("Secure"));
+        // The access token lasts ten minutes
+        var claims = new String(java.util.Base64.getUrlDecoder().decode(browser.accessToken.split("\\.")[1]));
+        assertEquals(600, json.readTree(claims).get("exp").asLong() - json.readTree(claims).get("iat").asLong());
+    }
+
+    @Test
     void anotherTabRefreshingAtTheSameMomentStaysSignedIn() throws Exception {
         Browser browser = registered(newUsername());
         String shared = browser.refreshToken;
@@ -70,6 +99,7 @@ class SessionTest extends AuthTestSupport {
         Browser secondTab = new Browser();
         secondTab.address = browser.address;
         secondTab.refreshToken = shared;
+        secondTab.csrfToken = browser.csrfToken;
         MockHttpServletResponse response = secondTab.send(post("/api/auth/refresh"));
 
         assertStatus(200, response);
@@ -89,6 +119,7 @@ class SessionTest extends AuthTestSupport {
 
         Browser thief = new Browser();
         thief.refreshToken = stolen;
+        thief.csrfToken = owner.csrfToken;
         assertStatus(401, thief.send(post("/api/auth/refresh")));
 
         assertFalse(owner.isSignedIn());
@@ -102,7 +133,8 @@ class SessionTest extends AuthTestSupport {
         for (String token : new String[]{"rubbish", UUID.randomUUID() + ".rubbish", ""}) {
             Browser browser = new Browser();
             browser.refreshToken = token;
-            assertStatus(401, browser.send(post("/api/auth/refresh")));
+            // No CSRF token can be made for a session that never was
+            assertStatus(403, browser.send(post("/api/auth/refresh")));
         }
         assertStatus(401, new Browser().send(post("/api/auth/refresh")));
     }
@@ -112,12 +144,14 @@ class SessionTest extends AuthTestSupport {
         Browser browser = registered(newUsername());
         String access = browser.accessToken;
         String refresh = browser.refreshToken;
+        String csrf = browser.csrfToken;
 
         assertStatus(200, browser.send(post("/api/auth/logout")));
         assertNull(browser.refreshToken);
 
         browser.accessToken = access;
         browser.refreshToken = refresh;
+        browser.csrfToken = csrf;
         assertFalse(browser.isSignedIn());
         assertStatus(401, browser.send(post("/api/auth/refresh")));
     }
@@ -126,11 +160,13 @@ class SessionTest extends AuthTestSupport {
     void logoutWorksWithTheCookieAloneWhenTheAccessTokenHasGone() throws Exception {
         Browser browser = registered(newUsername());
         String refresh = browser.refreshToken;
+        String csrf = browser.csrfToken;
         browser.accessToken = null;
 
         assertStatus(200, browser.send(post("/api/auth/logout")));
 
         browser.refreshToken = refresh;
+        browser.csrfToken = csrf;
         assertStatus(401, browser.send(post("/api/auth/refresh")));
     }
 

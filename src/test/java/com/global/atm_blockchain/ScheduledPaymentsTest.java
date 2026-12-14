@@ -29,8 +29,7 @@ class ScheduledPaymentsTest extends ApiTestSupport {
     }
 
     private long create(User user, String type, String amount, String target) throws Exception {
-        MockHttpServletResponse response = send(user, post("/api/schedules")
-                .content(schedule(type, amount, target, DAILY_AT_NOON)));
+        MockHttpServletResponse response = schedule(user, (schedule(type, amount, target, DAILY_AT_NOON)));
         assertEquals(200, response.getStatus(), response.getContentAsString());
         return body(response).path("id").asLong();
     }
@@ -165,7 +164,7 @@ class ScheduledPaymentsTest extends ApiTestSupport {
                         + DAILY_AT_NOON + "\"}"},
         };
         for (String[] test : cases) {
-            MockHttpServletResponse response = send(user, post("/api/schedules").content(test[1]));
+            MockHttpServletResponse response = schedule(user, (test[1]));
             assertEquals(Integer.parseInt(test[0]), response.getStatus(),
                     test[1] + " -> " + response.getContentAsString());
         }

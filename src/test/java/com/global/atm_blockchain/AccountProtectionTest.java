@@ -115,7 +115,7 @@ class AccountProtectionTest extends AuthTestSupport {
     void theScheduleLimitHoldsWhenRequestsArriveTogether() throws Exception {
         String name = newUsername();
         Browser browser = registered(name);
-        String schedule = json.writeValueAsString(Map.of("type", "WITHDRAW", "amount", 1,
+        String schedule = json.writeValueAsString(Map.of("type", "DEPOSIT", "amount", 1,
                 "cronExpression", "0 0 9 * * *"));
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(8);

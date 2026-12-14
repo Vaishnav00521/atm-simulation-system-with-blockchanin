@@ -83,10 +83,12 @@ Settings are environment variables. With the `local` profile the API also reads 
 | `DB_POOL_SIZE` | no | Database connections, default 10. Keep below what the database allows |
 | `CORS_ALLOWED_ORIGINS` | prod | Addresses of the web app |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | prod | Host name and address of the web app, for passkeys |
-| `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PARTITIONED` | no | `None` and `true` when app and API are different sites (the prod default) |
+| `PROXY_SECRET` | behind Vercel | A random value set on both Vercel and the API, so that visitors' addresses are believed |
+| `ADMIN_USERNAME` | no | The administrator's account. Register it first, then set this and restart |
+| `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PARTITIONED` | no | Default `Strict` and `false`, right when `/api` is forwarded as below |
 | `TRUSTED_PROXIES` | no | Proxies whose `X-Forwarded-For` header is believed |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | no | Lets the assistant answer free-form questions |
-| `VITE_API_URL` | for your own deployment | Address of the API, set when the web app is built |
+| `VITE_WS_URL` | for your own deployment | Address of the live-update socket (`wss://<api>/ws`), set when the web app is built |
 | `VITE_CASHFLOW_URL` | no | Address of the separate [business app](docs/LINKING_PLAN.md). When set at build time, the sign-in page and menu link to it |
 
 Raise `MAX_CONNECTIONS` only with the server's memory: in a local test, 10,000 signed-in people
@@ -97,9 +99,12 @@ everyone was still signing in.
 
 - **API:** [render.yaml](render.yaml) describes a Render service built from the
   [Dockerfile](Dockerfile). Any host that runs a container works.
-- **Web app:** [vercel.json](vercel.json) builds it on Vercel. It calls
-  `https://global-atm-backend.onrender.com`. For another API, set `VITE_API_URL` **and**
-  change the `connect-src` addresses in both `vercel.json` files, or the browser blocks it.
+- **Web app:** [vercel.json](vercel.json) builds it on Vercel and forwards `/api` to
+  `https://global-atm-backend.onrender.com`, so that the cookies are first-party. Set
+  `PROXY_SECRET` in Vercel and in the API to the same random value: without it, every visitor
+  seems to come from Vercel's addresses and they share one rate limit. Live updates connect to
+  the API directly. For another API, change the address in both `vercel.json` files and set
+  `VITE_WS_URL`.
 - **Database:** PostgreSQL 17 (or a hosted one such as Neon). Create the application's account
   once, as the owner, before the first start:
 
@@ -115,9 +120,15 @@ everyone was still signing in.
 ## Security
 
 - Passwords have at least 10 characters and are stored with BCrypt. TOTP two-factor sign-in
-  with recovery codes, and passkeys, are optional.
-- Access tokens last 15 minutes and are kept in memory only. The refresh token is an HttpOnly
-  cookie that changes on every use; reusing an old one ends the session.
+  with recovery codes, and passkeys, are optional for signing in.
+- **Money leaves only with an approval.** Each withdrawal, transfer and new standing order is
+  approved with a passkey, or an authenticator code where there is none. The approval names the
+  amount and recipient and works once. An account with neither can sign in and deposit only.
+  Adding or removing a factor needs an approval from an existing one.
+- Access tokens last 10 minutes and are kept in memory only. The refresh token is an HttpOnly,
+  `SameSite=Strict` cookie that changes on every use; reusing an old one ends the session.
+  Requests that use it must also carry the session's CSRF token.
+- One account, named by `ADMIN_USERNAME`, may check the ledger (`GET /api/admin/ledger/verify`).
 - Sensitive changes ask for the password again, including a password change, which ends every
   session. The screen locks after five idle minutes.
 - Sign-in, code and payment requests are rate limited.
@@ -137,8 +148,8 @@ everyone was still signing in.
 - The checkpoint file protects against changes to the database only. Someone who controls both
   the server and the database can rewrite both.
 - Rate limits and pending passkey challenges are held in memory, so run one instance of the API.
-- When the web app and the API are on different sites, browsers that block third-party cookies
-  sign you out on reload. Serving both from one domain avoids this.
+- Someone who loses their only passkey can still sign in with the password, but cannot move
+  money: nobody can remove the passkey for them yet. Adding an authenticator app too avoids this.
 - Translations other than English have not been checked by native speakers.
 
 ## Tests

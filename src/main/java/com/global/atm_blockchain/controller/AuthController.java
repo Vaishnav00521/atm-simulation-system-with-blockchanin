@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.security.Principal;
 import java.security.SecureRandom;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -31,7 +32,6 @@ public class AuthController {
     private static final int MAX_USERNAME_LENGTH = 100;
     private static final int MAX_PHRASE_LENGTH = 100;
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final String CSRF_HEADER = "X-Requested-With";
 
     public record Credentials(String username, String password, String confirmPassword,
                               String totpCode, String recoveryCode) {}
@@ -51,6 +51,7 @@ public class AuthController {
     private final AuditLogService auditLogService;
     private final ClientIpResolver clientIpResolver;
     private final RegistrationService registrationService;
+    private final AdminAccount admin;
     private final BigDecimal openingBalance;
 
     public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder,
@@ -58,7 +59,8 @@ public class AuthController {
                           RefreshCookies cookies, LoginCompletion loginCompletion, AntiPhishingPhrases phrases,
                           RateLimits limits, AuditLogService auditLogService, ClientIpResolver clientIpResolver,
                           RegistrationService registrationService, AppProperties properties,
-                          LedgerProperties ledger) {
+                          LedgerProperties ledger, AdminAccount admin) {
+        this.admin = admin;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwords = passwords;
@@ -84,7 +86,7 @@ public class AuthController {
         if (!body.password().equals(body.confirmPassword())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Passwords do not match");
         }
-        if (userRepository.findByUsername(username).isPresent()) {
+        if (userRepository.findByUsername(username).isPresent() || admin.reserves(username)) {
             auditLogService.logFailure(username, "REGISTER", "Duplicate username attempt", clientIp);
             throw new ApiException(HttpStatus.BAD_REQUEST, "Username already exists!");
         }
@@ -165,9 +167,9 @@ public class AuthController {
     /** A new access token from the refresh cookie, which is replaced at the same time. */
     @PostMapping("/refresh")
     public Map<String, Object> refresh(HttpServletRequest request, HttpServletResponse response) {
-        requireScriptRequest(request);
         String token = cookies.read(request)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, SessionService.ENDED));
+        cookies.requireCsrfToken(request, token);
         SessionService.Issued issued = sessions.refresh(token, clientIpResolver.resolve(request));
         if (issued.refreshToken() != null) {
             cookies.write(response, issued.refreshToken(), issued.sessionExpires());
@@ -179,9 +181,10 @@ public class AuthController {
     @PostMapping("/logout")
     public Map<String, String> logout(Authentication authentication, HttpServletRequest request,
                                       HttpServletResponse response) {
-        requireScriptRequest(request);
         String clientIp = clientIpResolver.resolve(request);
-        cookies.read(request).flatMap(sessions::revokeByRefreshToken)
+        Optional<String> cookie = cookies.read(request);
+        cookie.ifPresent(token -> cookies.requireCsrfToken(request, token));
+        cookie.flatMap(sessions::revokeByRefreshToken)
                 .ifPresent(username -> auditLogService.logSuccess(username, "LOGOUT", "Session ended", clientIp));
         if (authentication != null && authentication.getDetails() instanceof JwtUtil.AccessClaims claims) {
             sessions.revoke(claims.sessionId());
@@ -258,16 +261,6 @@ public class AuthController {
     private User currentUser(Principal principal) {
         return userRepository.findByUsername(principal.getName())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
-    }
-
-    /*
-     * The refresh cookie is sent by the browser on its own. Another site cannot add a
-     * custom header without passing the CORS check, so requiring one blocks forged requests.
-     */
-    private static void requireScriptRequest(HttpServletRequest request) {
-        if (request.getHeader(CSRF_HEADER) == null) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Missing " + CSRF_HEADER + " header");
-        }
     }
 
     private static boolean isBlank(String value) {

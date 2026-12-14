@@ -1,6 +1,7 @@
 package com.global.atm_blockchain.service;
 
 import com.global.atm_blockchain.account.Money;
+import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.dto.ScheduleRequest;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.exception.VelocityLimitExceededException;
@@ -18,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -36,10 +39,15 @@ public class ScheduledTransactionService {
     private final PaymentService payments;
     private final AuditLogService auditLogService;
     private final Money money;
+    private final Approvals approvals;
+    private final TransactionTemplate inTransaction;
 
     public ScheduledTransactionService(ScheduledTransactionRepository schedules, UserRepository users,
-                                       PaymentService payments, AuditLogService auditLogService, Money money) {
+                                       PaymentService payments, AuditLogService auditLogService, Money money,
+                                       Approvals approvals, PlatformTransactionManager transactionManager) {
         this.money = money;
+        this.approvals = approvals;
+        this.inTransaction = new TransactionTemplate(transactionManager);
         this.schedules = schedules;
         this.users = users;
         this.payments = payments;
@@ -47,7 +55,8 @@ public class ScheduledTransactionService {
     }
 
     // Synchronized so that requests arriving together cannot all pass the count. One server, like the other limits.
-    public synchronized ScheduledTransaction createSchedule(String username, ScheduleRequest request) {
+    public synchronized ScheduledTransaction createSchedule(String username, ScheduleRequest request,
+                                                            String approvalId) {
         User user = users.findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         // Each active schedule is work the server does for ever, so there is a ceiling
@@ -74,7 +83,17 @@ public class ScheduledTransactionService {
         schedule.setActive(true);
         schedule.setNextExecutionTime(firstRun);
 
-        ScheduledTransaction saved = schedules.save(schedule);
+        PaymentType type = PaymentType.valueOf(request.type());
+        // A standing order takes money out later with nobody there, so it is approved now
+        ScheduledTransaction saved = inTransaction.execute(status -> {
+            if (type != PaymentType.DEPOSIT) {
+                Approvals.Action action = type == PaymentType.TRANSFER
+                        ? Approvals.Action.TRANSFER : Approvals.Action.WITHDRAW;
+                schedule.setApprovalId(approvals.consume(user, Approvals.Terms.payment(action, amount,
+                        schedule.getTargetAddress(), schedule.getCronExpression()), approvalId, null));
+            }
+            return schedules.save(schedule);
+        });
         auditLogService.logSuccess(username, "SCHEDULE_CREATED", "Created schedule for " + request.type()
                 + " of " + amount.toPlainString() + " " + money.currency(), "system");
         return saved;
@@ -113,6 +132,10 @@ public class ScheduledTransactionService {
     private void run(ScheduledTransaction schedule, LocalDateTime now) {
         PaymentCommand payment;
         LocalDateTime next;
+        if (!PaymentType.DEPOSIT.name().equals(schedule.getType()) && schedule.getApprovalId() == null) {
+            switchOff(schedule, "was never approved");
+            return;
+        }
         try {
             next = nextRun(schedule.getCronExpression(), now).orElseThrow(IllegalArgumentException::new);
             payment = new PaymentCommand(schedule.getUser().getUsername(),
@@ -121,11 +144,9 @@ public class ScheduledTransactionService {
                     schedule.getTargetAddress(),
                     // '/' cannot appear in a client's key, so the two never collide
                     "schedule/" + schedule.getId() + "/" + schedule.getNextExecutionTime(),
-                    "system");
+                    "system", null, true);
         } catch (ApiException | IllegalArgumentException | NullPointerException e) {
-            schedules.deactivate(schedule.getId());
-            auditLogService.logFailure(schedule.getUser().getUsername(), "SCHEDULE_FAILED",
-                    "Schedule " + schedule.getId() + " is not valid and was switched off", "system");
+            switchOff(schedule, "is not valid");
             return;
         }
 
@@ -136,6 +157,12 @@ public class ScheduledTransactionService {
             log.info("Schedule {} was refused: {}", schedule.getId(), refused.getMessage());
         }
         schedules.reschedule(schedule.getId(), next);
+    }
+
+    private void switchOff(ScheduledTransaction schedule, String why) {
+        schedules.deactivate(schedule.getId());
+        auditLogService.logFailure(schedule.getUser().getUsername(), "SCHEDULE_FAILED",
+                "Schedule " + schedule.getId() + " " + why + " and was switched off", "system");
     }
 
     private static Optional<LocalDateTime> nextRun(String cron, LocalDateTime after) {

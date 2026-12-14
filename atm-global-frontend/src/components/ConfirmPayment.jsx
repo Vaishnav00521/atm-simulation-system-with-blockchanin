@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { refreshMoney, usePaymentPost } from '../api/queries';
 import { errorMessage } from '../api/errors';
 import { formatAmount } from '../format';
+import { useApproval } from '../hooks/useApproval';
 
 /**
  * The only way a payment suggested by the assistant happens: the user reads exactly what
@@ -11,6 +12,7 @@ import { formatAmount } from '../format';
 const ConfirmPayment = ({ proposal, onDone, onCancel }) => {
   const { t } = useTranslation();
   const post = usePaymentPost();
+  const { withApproval, dialog } = useApproval();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const cancel = useRef(null);
@@ -24,11 +26,12 @@ const ConfirmPayment = ({ proposal, onDone, onCancel }) => {
     const { action, amount, currency, target } = proposal;
     try {
       const body = action === 'transfer' ? { amount, currency, recipient: target } : { amount, currency };
-      const transaction = await post(`/api/payments/${action}`, body);
+      const terms = { type: action.toUpperCase(), amount, recipient: body.recipient };
+      const transaction = await withApproval(terms, (approvalId) => post(`/api/payments/${action}`, body, approvalId));
       refreshMoney();
       onDone(transaction);
     } catch (problem) {
-      setError(errorMessage(problem));
+      if (!problem.cancelled) setError(errorMessage(problem));
       setBusy(false);
       refreshMoney();
     }
@@ -52,6 +55,7 @@ const ConfirmPayment = ({ proposal, onDone, onCancel }) => {
             </div>
           ))}
         </dl>
+        {dialog}
         {error && <p role="alert" className="text-sm text-red-400 font-bold">{error}</p>}
         <div className="flex gap-2">
           <button ref={cancel} type="button" disabled={busy} onClick={onCancel} className="flex-1 bg-zinc-900 border border-zinc-800 text-white py-2.5 rounded-xl text-sm font-bold disabled:opacity-50">

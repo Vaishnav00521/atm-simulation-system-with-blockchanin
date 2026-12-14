@@ -32,6 +32,9 @@ public class ScheduledTransaction {
 
     private Boolean active = true;
 
+    /** The approval it was created with; without one, money does not leave. */
+    private java.util.UUID approvalId;
+
     // --- GETTERS AND SETTERS ---
 
     public Long getId() { return id; }
@@ -60,4 +63,7 @@ public class ScheduledTransaction {
 
     public Boolean getActive() { return active; }
     public void setActive(Boolean active) { this.active = active; }
+
+    public java.util.UUID getApprovalId() { return approvalId; }
+    public void setApprovalId(java.util.UUID approvalId) { this.approvalId = approvalId; }
 }

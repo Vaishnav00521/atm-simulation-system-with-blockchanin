@@ -41,6 +41,7 @@ public class LoginCompletion {
         body.put("status", "success");
         body.put("antiPhishingPhrase", phrases.of(user));
         body.put("totpEnabled", Boolean.TRUE.equals(user.getTotpEnabled()));
+        body.put("role", user.getRole());
         return body;
     }
 }

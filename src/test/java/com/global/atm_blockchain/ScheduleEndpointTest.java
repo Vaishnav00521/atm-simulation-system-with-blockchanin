@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class ScheduleEndpointTest {
 
     private static final String VALID =
-            "{\"type\":\"WITHDRAW\",\"amount\":10,\"cronExpression\":\"0 0 * * * ?\"}";
+            "{\"type\":\"DEPOSIT\",\"amount\":10,\"cronExpression\":\"0 0 * * * ?\"}";
 
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
@@ -86,7 +86,7 @@ class ScheduleEndpointTest {
         User other = newUser();
         long id = create(owner, VALID);
 
-        long otherId = create(other, "{\"id\":" + id + ",\"type\":\"WITHDRAW\",\"amount\":1,\"cronExpression\":\"0 0 12 * * ?\"}");
+        long otherId = create(other, "{\"id\":" + id + ",\"type\":\"DEPOSIT\",\"amount\":1,\"cronExpression\":\"0 0 12 * * ?\"}");
         assertNotEquals(id, otherId);
         assertEquals(404, send(other, delete("/api/schedules/" + id)).getStatus());
         assertTrue(schedules.findById(id).orElseThrow().getActive());

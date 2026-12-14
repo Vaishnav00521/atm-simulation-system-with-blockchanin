@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,8 +35,11 @@ public class ScheduledTransactionController {
     }
 
     @PostMapping
-    public ScheduleResponse createSchedule(Principal principal, @Valid @RequestBody ScheduleRequest request) {
-        return ScheduleResponse.from(scheduledTransactionService.createSchedule(principal.getName(), request));
+    public ScheduleResponse createSchedule(Principal principal, @Valid @RequestBody ScheduleRequest request,
+                                           @RequestHeader(value = ApprovalController.HEADER, required = false)
+                                           String approval) {
+        return ScheduleResponse.from(
+                scheduledTransactionService.createSchedule(principal.getName(), request, approval));
     }
 
     @DeleteMapping("/{id}")

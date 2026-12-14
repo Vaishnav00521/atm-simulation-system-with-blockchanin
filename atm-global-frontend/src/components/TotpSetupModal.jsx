@@ -4,6 +4,7 @@ import { ShieldCheck, X, Copy, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../api/axiosClient';
 import RecoveryCodes from './RecoveryCodes';
+import { approvalHeader, useApproval } from '../hooks/useApproval';
 
 const inputClass = 'w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500';
 const buttonClass = 'w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold py-3.5 rounded-xl';
@@ -17,6 +18,7 @@ const Enrolment = ({ onComplete, onClose }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const { withApproval, dialog } = useApproval();
 
   const send = async (request, fallback) => {
     setBusy(true);
@@ -24,7 +26,7 @@ const Enrolment = ({ onComplete, onClose }) => {
     try {
       await request();
     } catch (err) {
-      setError(err.response?.data?.message || fallback);
+      if (!err.cancelled) setError(err.response?.data?.message || fallback);
     } finally {
       setBusy(false);
     }
@@ -33,7 +35,9 @@ const Enrolment = ({ onComplete, onClose }) => {
   const start = (event) => {
     event.preventDefault();
     send(async () => {
-      const { data } = await api.post('/api/totp/setup', { password });
+      // With a passkey already, it is asked for before a second way of approving is added
+      const { data } = await withApproval({ type: 'CHANGE_SECURITY' }, (approvalId) =>
+        api.post('/api/totp/setup', { password }, approvalHeader(approvalId)));
       setSetup(data);
       setPassword('');
     }, 'Could not start the setup.');
@@ -56,6 +60,7 @@ const Enrolment = ({ onComplete, onClose }) => {
 
   return (
     <div className="p-6 space-y-5">
+      {dialog}
       {error && (
         <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-400 text-sm font-bold">
           <AlertTriangle size={16} /> {error}

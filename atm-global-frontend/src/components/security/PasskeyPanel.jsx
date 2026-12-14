@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Fingerprint, Trash2 } from 'lucide-react';
 import api from '../../api/axiosClient';
 import { useWebAuthn } from '../../hooks/useWebAuthn';
+import { approvalHeader, useApproval } from '../../hooks/useApproval';
 
 const inputClass = 'flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-emerald-500';
 
@@ -12,6 +13,7 @@ const PasskeyPanel = () => {
   const [password, setPassword] = useState('');
   const [label, setLabel] = useState('');
   const [message, setMessage] = useState('');
+  const { withApproval, dialog } = useApproval();
 
   const load = useCallback(() => api.get('/api/auth/webauthn/credentials')
     .then(({ data }) => setPasskeys(data))
@@ -23,7 +25,7 @@ const PasskeyPanel = () => {
 
   const add = async () => {
     setMessage('');
-    if (await registerPasskey(password, label)) {
+    if (await registerPasskey(password, label, withApproval)) {
       setPassword('');
       setLabel('');
       setMessage('Passkey added.');
@@ -34,11 +36,12 @@ const PasskeyPanel = () => {
   const remove = async (id) => {
     setMessage('');
     try {
-      await api.post(`/api/auth/webauthn/credentials/${id}/remove`, { password });
+      await withApproval({ type: 'CHANGE_SECURITY' }, (approvalId) =>
+        api.post(`/api/auth/webauthn/credentials/${id}/remove`, { password }, approvalHeader(approvalId)));
       setPassword('');
       await load();
     } catch (err) {
-      setMessage(err.response?.data?.message || 'Could not remove the passkey.');
+      if (!err.cancelled) setMessage(err.response?.data?.message || 'Could not remove the passkey.');
     }
   };
 
@@ -46,7 +49,7 @@ const PasskeyPanel = () => {
     <div className="bg-black border border-zinc-800 p-5 rounded-2xl space-y-4">
       <div>
         <h4 className="text-white font-bold flex items-center gap-2"><Fingerprint className="text-emerald-500" size={18} /> Passkeys</h4>
-        <p className="text-sm text-zinc-500 mt-1">Sign in with Touch ID, Windows Hello or a security key instead of a password.</p>
+        <p className="text-sm text-zinc-500 mt-1">Sign in without a password, and approve withdrawals and transfers, with Touch ID, Windows Hello or a security key.</p>
       </div>
 
       {passkeys.length > 0 && (
@@ -77,6 +80,7 @@ const PasskeyPanel = () => {
         <p className="text-sm text-zinc-500">This browser does not support passkeys.</p>
       )}
 
+      {dialog}
       {(error || message) && <p role="status" className="text-sm text-zinc-300">{error || message}</p>}
     </div>
   );

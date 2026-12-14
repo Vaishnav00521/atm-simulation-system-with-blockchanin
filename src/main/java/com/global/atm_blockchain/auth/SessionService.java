@@ -97,13 +97,19 @@ public class SessionService {
     /** The session an access token names, if it may still be used from this address. */
     @Transactional(readOnly = true)
     public Optional<Session> findUsable(JwtUtil.AccessClaims claims, String ip) {
-        LocalDateTime now = LocalDateTime.now();
-        return sessions.findWithUser(claims.sessionId())
-                .filter(session -> session.isActive(now))
-                .filter(session -> session.getUser().getUsername().equals(claims.username()))
+        return findOpen(claims)
                 // A stolen access token is no use elsewhere; the owner's browser simply refreshes
                 .filter(session -> !properties.bindAccessTokenToIp() || session.getIpAddress() == null
                         || session.getIpAddress().equals(ip));
+    }
+
+    /** The session an access token names, wherever it is presented from. */
+    @Transactional(readOnly = true)
+    public Optional<Session> findOpen(JwtUtil.AccessClaims claims) {
+        LocalDateTime now = LocalDateTime.now();
+        return sessions.findWithUser(claims.sessionId())
+                .filter(session -> session.isActive(now))
+                .filter(session -> session.getUser().getUsername().equals(claims.username()));
     }
 
     /** Ends the session a refresh token belongs to. Only its current or last token may do so. */

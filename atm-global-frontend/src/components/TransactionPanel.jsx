@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowUpRight, Send, ShieldAlert } from 'lucide-react';
+import api from '../api/axiosClient';
 import { refreshMoney, useBalances, useConfig, usePaymentPost } from '../api/queries';
 import { download } from '../api/download';
 import { errorMessage } from '../api/errors';
 import { formatAmount } from '../format';
 import { useGlobal } from '../global';
+import { useApproval } from '../hooks/useApproval';
 import DispensingStateMachine from './DispensingStateMachine';
 
 const ACTIONS = {
@@ -23,6 +27,13 @@ const TransactionPanel = () => {
   const [operation, setOperation] = useState(null);
   const [problem, setProblem] = useState('');
   const post = usePaymentPost();
+  const { withApproval, dialog } = useApproval();
+  const methods = useQuery({
+    queryKey: ['approval-methods'],
+    queryFn: async () => (await api.get('/api/approvals/methods')).data,
+    staleTime: 0,
+  });
+  const unprotected = methods.data && !methods.data.passkey && !methods.data.totp;
   const balances = useBalances();
   // Deposits make money from nothing, so the server allows them only in a demonstration
   const canDeposit = useConfig().data?.demoDeposits;
@@ -43,15 +54,24 @@ const TransactionPanel = () => {
     setProblem('');
     const id = Date.now();
     const started = { id, action, title: ACTIONS[action].label, amount: formatAmount(amount, currency) };
-    setOperation({ ...started, status: 'pending' });
     const body = action === 'transfer'
       ? { amount, recipient: recipient.trim() }
       : { amount };
+    const terms = { type: action.toUpperCase(), amount, recipient: body.recipient };
+    const send = (approvalId) => {
+      setOperation({ ...started, status: 'pending' });
+      return post(`/api/payments/${action}`, body, approvalId).catch((error) => {
+        // Nothing has happened yet: put the progress away while the user is asked to approve
+        if (error.response?.data?.code === 'APPROVAL_REQUIRED') setOperation(null);
+        throw error;
+      });
+    };
     try {
-      const transaction = await post(`/api/payments/${action}`, body);
+      const transaction = await withApproval(terms, send);
       setOperation({ ...started, status: 'done', transaction });
       setAmount('');
     } catch (error) {
+      if (error.cancelled) return;
       setOperation({ ...started, status: 'error', error: errorMessage(error) });
     }
     refreshMoney();
@@ -82,6 +102,13 @@ const TransactionPanel = () => {
         ))}
       </div>
 
+      {unprotected && action !== 'deposit' && (
+        <p className="mb-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-400 text-sm">
+          To withdraw or transfer, first{' '}
+          <Link to="/settings" className="font-bold underline">add a passkey or an authenticator app</Link>.
+        </p>
+      )}
+
       {problem && (
         <p role="alert" className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-2 text-red-400 text-sm font-bold">
           <ShieldAlert size={16} /> {problem}
@@ -97,6 +124,8 @@ const TransactionPanel = () => {
           {ACTIONS[action].label} now
         </button>
       </form>
+
+      {dialog}
 
       {operation && (
         <DispensingStateMachine
