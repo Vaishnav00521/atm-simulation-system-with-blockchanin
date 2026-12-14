@@ -11,6 +11,8 @@ const LISTEN = { capture: true, passive: true };
 /**
  * Calls onTimeout after five minutes without input, warning for the last ten seconds.
  * Time is read from the clock, so throttled background tabs stay accurate.
+ * Once the warning is due, input no longer counts: only resetTimer or signing out answers it.
+ * Otherwise moving the mouse towards "Logout Now" would close the warning.
  *
  * Returns: { showCountdown, countdown, resetTimer }
  */
@@ -31,7 +33,10 @@ export const useIdleTimeout = (enabled, onTimeout) => {
 
     lastWrite.current = 0;
     resetTimer();
-    EVENTS.forEach((e) => window.addEventListener(e, resetTimer, LISTEN));
+    const onInput = () => {
+      if (Date.now() - Number(localStorage.getItem(ACTIVITY_KEY) || 0) < IDLE_MS) resetTimer();
+    };
+    EVENTS.forEach((e) => window.addEventListener(e, onInput, LISTEN));
 
     const tick = setInterval(() => {
       const idle = Date.now() - Number(localStorage.getItem(ACTIVITY_KEY) || 0);
@@ -46,7 +51,9 @@ export const useIdleTimeout = (enabled, onTimeout) => {
 
     return () => {
       clearInterval(tick);
-      EVENTS.forEach((e) => window.removeEventListener(e, resetTimer, LISTEN));
+      EVENTS.forEach((e) => window.removeEventListener(e, onInput, LISTEN));
+      // Signed out: a warning left over must not show at the next sign-in
+      setCountdown(null);
     };
   }, [enabled, onTimeout, resetTimer]);
 

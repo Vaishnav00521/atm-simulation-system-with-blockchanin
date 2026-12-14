@@ -9,8 +9,9 @@ import { AlertTriangle, Clock, LogOut } from 'lucide-react';
  *   show         — boolean
  *   countdown    — number (10 down to 0)
  *   onStayLoggedIn() — resets timer
+ *   onLogout()     — ends the session
  */
-const IdleCountdownModal = ({ show, countdown, onStayLoggedIn }) => {
+const IdleCountdownModal = ({ show, countdown, onStayLoggedIn, onLogout }) => {
   const pct = (countdown / 10) * 100;
 
   return (
@@ -66,13 +67,14 @@ const IdleCountdownModal = ({ show, countdown, onStayLoggedIn }) => {
             {/* Actions */}
             <div className="flex flex-col gap-3">
               <button
+                autoFocus
                 onClick={onStayLoggedIn}
                 className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.25)] flex items-center justify-center gap-2"
               >
                 <Clock size={18} /> Stay Logged In
               </button>
               <button
-                onClick={() => window.location.href = '/login'}
+                onClick={onLogout}
                 className="w-full bg-transparent border border-zinc-800 hover:border-red-500/40 text-zinc-500 hover:text-red-400 font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-2 text-sm"
               >
                 <LogOut size={16} /> Logout Now

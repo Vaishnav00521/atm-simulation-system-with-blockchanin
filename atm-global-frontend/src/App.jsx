@@ -166,6 +166,7 @@ const App = () => {
         show={showCountdown}
         countdown={countdown}
         onStayLoggedIn={resetTimer}
+        onLogout={logout}
       />
     </GlobalContext.Provider>
   );

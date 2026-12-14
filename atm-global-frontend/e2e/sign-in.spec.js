@@ -136,3 +136,39 @@ test('on a phone, the menu button is there only once signed in, and opens the me
   await button.click();
   await expect(settings).toBeInViewport();
 });
+
+/** Makes the app see five idle minutes, without waiting them out. */
+const goIdle = async (page) => {
+  await page.evaluate(() => localStorage.setItem('atm_last_activity', String(Date.now() - 302_000)));
+  await expect(page.getByRole('heading', { name: 'Session Expiring' })).toBeVisible();
+};
+
+test('"Logout Now" in the idle warning ends the session', async ({ page }) => {
+  await register(page, newUsername());
+  await goIdle(page);
+
+  await page.getByRole('button', { name: 'Logout Now' }).click();
+  await expect(page.getByRole('button', { name: 'Create a demo account' })).toBeVisible();
+
+  // A session left alive would be restored from its cookie here
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('the idle warning stays until it is answered', async ({ page }) => {
+  await register(page, newUsername());
+  await goIdle(page);
+  const warning = page.getByRole('heading', { name: 'Session Expiring' });
+
+  // Reaching for a button moves the mouse, which must not close the warning
+  await page.mouse.move(20, 20);
+  await page.mouse.move(300, 300);
+  await page.waitForTimeout(2000);
+  await expect(warning).toBeVisible();
+
+  // Keyboard users start on the button that keeps them signed in
+  await expect(page.getByRole('button', { name: 'Stay Logged In' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(warning).toBeHidden();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
