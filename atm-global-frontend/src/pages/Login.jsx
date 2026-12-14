@@ -260,7 +260,7 @@ const Login = () => {
                         </div>
                         <input
                           id="second-factor"
-                          type="text"
+                          type="password"
                           inputMode={useRecoveryCode ? 'text' : 'numeric'}
                           autoComplete="one-time-code"
                           maxLength={useRecoveryCode ? 19 : 6}

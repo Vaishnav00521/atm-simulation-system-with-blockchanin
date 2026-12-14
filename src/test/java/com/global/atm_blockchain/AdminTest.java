@@ -45,5 +45,8 @@ class AdminTest extends AuthTestSupport {
         assertStatus(200, report);
         assertTrue(read(report).get("problems").isEmpty());
         assertEquals("ADMIN", user(ADMIN).getRole());
+
+        assertStatus(403, ordinary.send(get("/api/admin/security/blocked")));
+        assertStatus(200, admin.send(get("/api/admin/security/blocked")));
     }
 }

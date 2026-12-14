@@ -61,6 +61,7 @@ Errors are `application/problem+json`:
 | `POST /api/auth/precheck` | public | `{username}` | `{antiPhishingPhrase}` |
 | `POST /api/auth/login` | public | `{username, password, totpCode?, recoveryCode?}` | Sign-in body; `202 {requiresTotp: true}` when a code is needed |
 | `POST /api/auth/refresh` | public (cookie and CSRF) | | A new sign-in body |
+| `POST /api/auth/keep-alive` | signed in | | `{active: true}`; restarts the idle time |
 | `POST /api/auth/logout` | public (CSRF if the cookie is present) | | `{message}` |
 | `POST /api/auth/logout-all` | signed in | | `{message, sessions}` |
 | `POST /api/auth/step-up` | signed in | `{password}` or `{totpCode}` | `{confirmed: true}` |
@@ -79,6 +80,9 @@ Sign-in body:
   "role": "USER"
 }
 ```
+
+A session ends 10 minutes after sign-in or the last `keep-alive`; `refresh` gives new tokens but
+does not extend it. A client calls `keep-alive` while a person is using it.
 
 Cookies set: `atm_refresh` (HttpOnly, path `/api/auth`), `atm_csrf` (readable), `atm_device`
 (HttpOnly, path `/api/auth`).
@@ -208,6 +212,7 @@ PDF text supports Western European characters only; others print as `?`.
 | --- | --- |
 | `GET /api/admin/alerts` | Everyone's alerts (`page`, `size`, default 50) |
 | `GET /api/admin/ledger/verify` | `{entries, headHash, problems, intact}` |
+| `GET /api/admin/security/blocked` | Addresses that may not sign in now: `[{address, reason, until}]` |
 
 ## Live updates (WebSocket)
 
@@ -237,3 +242,7 @@ Heartbeats every 25 seconds; at most 10 connections per user.
 | Downloads, per account | 10/min | `APP_RATELIMIT_EXPORTSPERACCOUNT` |
 
 IPv6 addresses are counted by /64. Counts are kept in memory.
+
+An address that keeps failing sign-ins or ignoring limits is blocked from `register`, `login`,
+`precheck` and passkey sign-in (`429`, "Too many suspicious requests"). See
+[SECURITY.md](SECURITY.md#blocking-attacking-addresses).

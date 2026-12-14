@@ -1,5 +1,6 @@
 package com.global.atm_blockchain.controller;
 
+import com.global.atm_blockchain.auth.AttackGuard;
 import com.global.atm_blockchain.fraud.FraudAlerts;
 import com.global.atm_blockchain.ledger.LedgerVerifier;
 import com.global.atm_blockchain.security.AuditLogService;
@@ -18,7 +19,10 @@ public class AdminController {
 
     private final FraudAlerts alerts;
 
-    public AdminController(LedgerVerifier verifier, AuditLogService audit, FraudAlerts alerts) {
+    private final AttackGuard guard;
+
+    public AdminController(LedgerVerifier verifier, AuditLogService audit, FraudAlerts alerts, AttackGuard guard) {
+        this.guard = guard;
         this.alerts = alerts;
         this.verifier = verifier;
         this.audit = audit;
@@ -29,6 +33,12 @@ public class AdminController {
     public List<FraudAlerts.Alert> alerts(@RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "50") int size) {
         return alerts.all(AlertController.pageNumber(page), AlertController.pageSize(size));
+    }
+
+    /** The addresses that may not sign in at the moment. */
+    @GetMapping("/security/blocked")
+    public List<AttackGuard.Block> blocked() {
+        return guard.blocked();
     }
 
     /** Checks the whole hash chain and every balance, now. */

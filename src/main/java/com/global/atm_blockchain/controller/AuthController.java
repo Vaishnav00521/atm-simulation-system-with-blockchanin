@@ -173,9 +173,18 @@ public class AuthController {
         cookies.requireCsrfToken(request, token);
         SessionService.Issued issued = sessions.refresh(token, clientIpResolver.resolve(request));
         if (issued.refreshToken() != null) {
-            cookies.write(response, issued.refreshToken(), issued.sessionExpires());
+            cookies.write(response, issued.refreshToken(), issued.cookieExpires());
         }
         return loginCompletion.body(issued.accessToken(), issued.user());
+    }
+
+    /** Sent while the person is using the app. A session that hears nothing of them ends. */
+    @PostMapping("/keep-alive")
+    public Map<String, Boolean> keepAlive(Authentication authentication) {
+        if (authentication.getDetails() instanceof JwtUtil.AccessClaims claims) {
+            sessions.keepAlive(claims.sessionId());
+        }
+        return Map.of("active", true);
     }
 
     /** Ends this session. Works with the cookie alone, so an expired access token does not matter. */

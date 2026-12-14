@@ -61,13 +61,18 @@ public class Session {
         return revokedAt == null && now.isBefore(expiresAt);
     }
 
-    void rotate(String newHash, LocalDateTime now, LocalDateTime newExpiry, String ip) {
+    /* Replacing the token does not extend the session: it happens on a timer, not by a person. */
+    void rotate(String newHash, LocalDateTime now, String ip) {
         previousHash = tokenHash;
         tokenHash = newHash;
         rotatedAt = now;
         lastUsedAt = now;
-        expiresAt = newExpiry;
         ipAddress = ip;
+    }
+
+    void keepAlive(LocalDateTime now, LocalDateTime newExpiry) {
+        lastUsedAt = now;
+        expiresAt = newExpiry;
     }
 
     void revoke(LocalDateTime now) {

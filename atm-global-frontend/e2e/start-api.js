@@ -26,6 +26,7 @@ const api = spawn('java', ['-jar', join(root, 'target', jar),
   '--app.rate-limit.all-requests-per-ip=100000',
   '--app.rate-limit.registrations-per-ip-per-day=1000',
   '--app.rate-limit.exports-per-account=100',
+  '--app.attack-guard.strikes=1000',
 ], {
   cwd: root,
   stdio: 'inherit',

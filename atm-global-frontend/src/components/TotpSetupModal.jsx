@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShieldCheck, X, Copy, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, X, Copy, CheckCircle2, AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../api/axiosClient';
 import RecoveryCodes from './RecoveryCodes';
@@ -18,6 +18,7 @@ const Enrolment = ({ onComplete, onClose }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [secretShown, setSecretShown] = useState(false);
   const { withApproval, dialog } = useApproval();
 
   const send = async (request, fallback) => {
@@ -85,12 +86,15 @@ const Enrolment = ({ onComplete, onClose }) => {
             <QRCodeSVG value={setup.qrUri} size={160} level="M" />
           </div>
           <div className="flex items-center gap-2">
-            <code data-testid="totp-secret" className="flex-1 bg-black border border-zinc-800 rounded-xl px-4 py-3 text-emerald-400 text-sm break-all">{setup.secret}</code>
+            <code data-testid="totp-secret" className="flex-1 bg-black border border-zinc-800 rounded-xl px-4 py-3 text-emerald-400 text-sm break-all">{secretShown ? setup.secret : '*'.repeat(setup.secret.length)}</code>
+            <button type="button" onClick={() => setSecretShown(!secretShown)} aria-label={secretShown ? 'Hide secret' : 'Show secret'} className="bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-400 p-3 rounded-xl">
+              {secretShown ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
             <button type="button" onClick={copySecret} aria-label="Copy secret" className="bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-400 p-3 rounded-xl">
               {copied ? <CheckCircle2 size={18} className="text-emerald-500" /> : <Copy size={18} />}
             </button>
           </div>
-          <input type="text" inputMode="numeric" autoComplete="one-time-code" aria-label="Verification code" maxLength="6" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className={`${inputClass} text-center font-mono tracking-[0.5em]`} placeholder="000000" />
+          <input type="password" inputMode="numeric" autoComplete="one-time-code" aria-label="Verification code" maxLength="6" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className={`${inputClass} text-center font-mono tracking-[0.5em]`} placeholder="000000" />
           <button type="submit" disabled={busy || code.length !== 6} className={buttonClass}>{busy ? 'Verifying...' : 'Enable 2FA'}</button>
         </form>
       )}

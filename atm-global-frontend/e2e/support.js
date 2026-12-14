@@ -57,6 +57,7 @@ export const enableAuthenticator = async (page) => {
   const dialog = page.getByRole('dialog', { name: 'Enable two-factor authentication' });
   await dialog.getByLabel('Password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('button', { name: 'Show secret' }).click();
   const secret = await dialog.getByTestId('totp-secret').innerText();
   // The previous time step is still accepted, which leaves the current one for later
   await dialog.getByLabel('Verification code').fill(totp(secret, -1));

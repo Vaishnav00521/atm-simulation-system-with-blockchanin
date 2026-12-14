@@ -41,12 +41,19 @@ test('sign in with an authenticator code', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Continue' }).click();
+  // The key and the recovery codes stay hidden until asked for
+  await expect(dialog.getByTestId('totp-secret')).toHaveText(/^\*+$/);
+  await dialog.getByRole('button', { name: 'Show secret' }).click();
   const secret = await dialog.getByTestId('totp-secret').innerText();
+  await expect(dialog.getByLabel('Verification code')).toHaveAttribute('type', 'password');
   // The previous time step is still accepted, which leaves the current one for signing in
   await dialog.getByLabel('Verification code').fill(totp(secret, -1));
   await dialog.getByRole('button', { name: 'Enable 2FA' }).click();
   await expect(dialog.getByTestId('recovery-codes').getByRole('listitem')).toHaveCount(10);
-  const recoveryCode = await dialog.getByTestId('recovery-codes').getByRole('listitem').first().innerText();
+  const first = dialog.getByTestId('recovery-codes').getByRole('listitem').first();
+  await expect(first).toHaveText('****-****-****-****');
+  await dialog.getByRole('button', { name: 'Show codes' }).click();
+  const recoveryCode = await first.innerText();
   await dialog.getByRole('button', { name: 'I have saved them' }).click();
   await signOut(page);
 
@@ -137,9 +144,9 @@ test('on a phone, the menu button is there only once signed in, and opens the me
   await expect(settings).toBeInViewport();
 });
 
-/** Makes the app see five idle minutes, without waiting them out. */
+/** Makes the app see nine idle minutes, without waiting them out. */
 const goIdle = async (page) => {
-  await page.evaluate(() => localStorage.setItem('atm_last_activity', String(Date.now() - 302_000)));
+  await page.evaluate(() => localStorage.setItem('atm_last_activity', String(Date.now() - 545_000)));
   await expect(page.getByRole('heading', { name: 'Session Expiring' })).toBeVisible();
 };
 
@@ -171,4 +178,10 @@ test('the idle warning stays until it is answered', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(warning).toBeHidden();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('the server is told that the person is still there', async ({ page }) => {
+  const told = page.waitForResponse((response) => response.url().endsWith('/api/auth/keep-alive') && response.ok());
+  await register(page, newUsername());
+  await told;
 });

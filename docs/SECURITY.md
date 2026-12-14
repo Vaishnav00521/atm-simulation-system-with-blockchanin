@@ -18,9 +18,13 @@ details, and do not test against a deployed copy that is not yours.
 | Token | Lifetime | Where | Notes |
 | --- | --- | --- | --- |
 | Access token (JWT) | 10 minutes | Memory only | Issuer and audience checked; tied to a session and, by default, to the address |
-| Refresh token | 7 days idle, 30 days at most | `HttpOnly`, `SameSite=Strict`, `Secure` cookie on `/api/auth` | Changes on every use; only its hash is stored |
+| Refresh token | As long as its session | `HttpOnly`, `SameSite=Strict`, `Secure` cookie on `/api/auth` | Changes on every use; only its hash is stored |
 | CSRF token | With the session | Readable cookie | Must be sent back in `X-CSRF-Token` |
 
+- **A session ends after 10 minutes without activity**, and after 30 days however active. The web
+  app tells the server while the person is using it (`/api/auth/keep-alive`, at most twice a
+  minute). Getting new tokens does not count. The app itself warns at 9 idle minutes and signs
+  out 30 seconds later.
 - A refresh token used a second time ends the session and is recorded. A 10 second allowance
   covers two tabs refreshing at once.
 - The role is read from the database on each request.
@@ -80,6 +84,34 @@ Rate limits by address and by account, a flood limit before any other work, caps
 registrations and assistant use, request size limits and caps on passkeys and standing orders.
 Figures are in [API.md](API.md#rate-limits).
 
+### Blocking attacking addresses
+
+Rate limits slow an attacker down; an address that carries on is shut out of signing in.
+
+| Counts as a strike | Weight |
+| --- | --- |
+| A failed sign-in (password, code or passkey) | 1 |
+| Being refused by the flood limit, or a sign-in limit, or any limit without being signed in | 1 |
+| Asking for files only a scanner looks for (`/.env`, `/.git`, `/wp-admin`, `*.php` and the like) | 5 |
+
+20 strikes in 10 minutes close registration and every way of signing in to that address for 15
+minutes. Each further block is twice as long, up to 24 hours. People already signed in from the
+same address are not affected. Every block is logged and written to the audit log, and the
+administrator can list the current ones.
+
+This works on addresses the API can trust. Behind a proxy that hides them (Vercel without
+`PROXY_SECRET`), one attacker could get sign-in closed for everyone: see
+[SETUP.md](SETUP.md#deploying).
+
+It does not stop a large distributed attack. That needs a network service in front of the API,
+such as a CDN with a web application firewall.
+
+## Secrets on screen
+
+The authenticator setup key and the recovery codes show as `*` until "Show" is pressed. Passwords
+and one-time codes are hidden as they are typed. The setup QR code stays visible, since it is what
+gets scanned: keep it from onlookers.
+
 ## Monitoring
 
 - **Audit log:** sign-ins, failures, payments, factor and password changes, downloads and ledger
@@ -100,7 +132,7 @@ Figures are in [API.md](API.md#rate-limits).
 
 - Someone who controls both the server and the database can rewrite the ledger and its
   checkpoint.
-- Rate limits and passkey challenges are per instance and lost on restart.
+- Rate limits, blocks and passkey challenges are per instance and lost on restart.
 - Malware on the user's device can read what the user sees.
 - There is no way yet to recover an account whose only passkey is lost.
 - No identity checks, and no notification by email or SMS.

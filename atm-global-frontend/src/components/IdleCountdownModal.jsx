@@ -1,18 +1,19 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertTriangle, Clock, LogOut } from 'lucide-react';
+import { WARNING_SECONDS } from '../hooks/useIdleTimeout';
 
 /**
  * IdleCountdownModal — Full-screen countdown overlay shown before auto-eject.
  *
  * Props:
  *   show         — boolean
- *   countdown    — number (10 down to 0)
+ *   countdown    — seconds left
  *   onStayLoggedIn() — resets timer
  *   onLogout()     — ends the session
  */
 const IdleCountdownModal = ({ show, countdown, onStayLoggedIn, onLogout }) => {
-  const pct = (countdown / 10) * 100;
+  const pct = (countdown / WARNING_SECONDS) * 100;
 
   return (
     <AnimatePresence>

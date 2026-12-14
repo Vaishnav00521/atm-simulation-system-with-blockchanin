@@ -31,7 +31,7 @@ public class LedgerJobs {
         if (!report.intact()) {
             // A damaged chain is never checkpointed: the last good record stays the last one
             log.error("LEDGER VERIFICATION FAILED: {}", String.join("; ", report.problems()));
-            audit.logFailure("system", "LEDGER_VERIFY_FAILED", report.problems().getFirst(), "system");
+            audit.logFailure("(system)", "LEDGER_VERIFY_FAILED", report.problems().getFirst(), "system");
             return report;
         }
         List<Checkpoint> kept = checkpoints.read();

@@ -49,6 +49,8 @@ SQL logging: `LOGGING_LEVEL_ORG_HIBERNATE_SQL=DEBUG`.
 | Codes always rejected | Clock wrong on phone or server; or the code was already used, so wait for the next |
 | Passkey prompt fails | `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` do not match the address bar. Use `localhost`, not `127.0.0.1` |
 | `Too many requests` | Wait for `Retry-After`; locally, restart the API to reset counts |
+| `Too many suspicious requests from your network` | The address is blocked (see [SECURITY.md](SECURITY.md#blocking-attacking-addresses)). Wait, or restart the API. The audit log has `ADDRESS_BLOCKED` with the reason |
+| Signed out after about ten minutes away | The idle timeout. An API client must call `keep-alive` |
 | Everyone shares one rate limit | `PROXY_SECRET` or `TRUSTED_PROXIES` not set behind a proxy |
 
 A request from this machine counts as coming from a trusted proxy, so a made-up

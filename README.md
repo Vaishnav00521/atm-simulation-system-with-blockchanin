@@ -14,8 +14,8 @@ see [Limitations](#limitations).
   the latest hash kept outside the database. The API's database account cannot rewrite history.
 - **Approval for money leaving.** A passkey or authenticator code, bound to the amount and
   recipient, usable once.
-- **Protection.** Daily and weekly limits, rate limits, fraud alerts, an append-only audit log,
-  encrypted columns and backups.
+- **Protection.** Daily and weekly limits, rate limits, temporary blocking of attacking addresses,
+  fraud alerts, a ten minute idle timeout, an append-only audit log, encrypted columns and backups.
 - **Read-only assistant** that answers about your own balance and history.
 
 ```
@@ -97,7 +97,8 @@ Browser and load tests, and what each proves: [docs/TESTING.md](docs/TESTING.md)
 - One hash chain covers the whole ledger, so money is written one payment at a time.
 - The checkpoint file protects against changes to the database only. Someone who controls both
   the server and the database can rewrite both.
-- Rate limits and pending passkey challenges are held in memory, so run one instance of the API.
+- Rate limits, blocked addresses and pending passkey challenges are held in memory, so run one
+  instance of the API.
 - Someone who loses their only passkey can still sign in with the password, but cannot move
   money: nobody can remove the passkey for them yet. Adding an authenticator app too avoids this.
 - Translations cover the navigation and assistant only, and other than English have not been

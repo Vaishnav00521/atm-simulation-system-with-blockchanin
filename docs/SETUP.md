@@ -124,6 +124,9 @@ All are environment variables. With the `local` profile the API also reads `.env
 | `DB_POOL_SIZE` | `10` | Database connections; keep below the database's limit |
 | `DB_PORT`, `DB_NAME`, `DB_SHARED_BUFFERS` | `5432`, `atm`, `512MB` | Docker Compose |
 | `APP_RATELIMIT_*` | | See [API.md](API.md#rate-limits) |
+| `APP_ATTACKGUARD_STRIKES` | `20` | Strikes that block an address; `0` switches blocking off |
+| `APP_ATTACKGUARD_WINDOW`, `APP_ATTACKGUARD_BLOCK`, `APP_ATTACKGUARD_MAXBLOCK` | `10m`, `15m`, `24h` | Counting time, first block, longest block |
+| `APP_AUTH_REFRESHTOKENTTL` | `10m` | Idle timeout of a session |
 
 ### Web app build
 
@@ -168,6 +171,8 @@ a release.
    change its address in both `vercel.json` files (root and `atm-global-frontend/`) and set
    `VITE_WS_URL`.
 5. **Backups.** Schedule them: [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md).
-6. **Check.** Register, make a payment, then run `GET /api/admin/ledger/verify`.
+6. **Check.** Register, make a payment, then run `GET /api/admin/ledger/verify`. Confirm that the
+   Account Activity screen shows your own address, not the proxy's: otherwise every visitor shares
+   one rate limit and one block. Until it does, set `APP_ATTACKGUARD_STRIKES=0`.
 
 Problems starting up are listed in [DEBUGGING.md](DEBUGGING.md).

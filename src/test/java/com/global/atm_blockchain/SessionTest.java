@@ -233,6 +233,48 @@ class SessionTest extends AuthTestSupport {
     }
 
     @Test
+    void aSessionEndsTenMinutesAfterThePersonWasLastThere() throws Exception {
+        String username = newUsername();
+        Browser browser = registered(username);
+        Long userId = user(username).getId();
+        String idle = "select extract(epoch from expires_at - last_used_at) from refresh_tokens where user_id = ?";
+        String left = "select extract(epoch from expires_at - cast(? as timestamp)) from refresh_tokens where user_id = ?";
+        assertEquals(600, jdbc.queryForObject(idle, Integer.class, userId));
+
+        // One minute to go. New tokens are not a sign of a person, so refreshing changes nothing
+        Timestamp soon = Timestamp.valueOf(LocalDateTime.now().plusMinutes(1));
+        jdbc.update("update refresh_tokens set expires_at = ? where user_id = ?", soon, userId);
+        assertStatus(200, browser.send(post("/api/auth/refresh")));
+        assertEquals(0, jdbc.queryForObject(left, Integer.class, soon, userId));
+
+        assertStatus(200, browser.send(post("/api/auth/keep-alive")));
+        assertEquals(600, jdbc.queryForObject(idle, Integer.class, userId));
+    }
+
+    @Test
+    void activityDoesNotCarryASessionPastItsLongestLife() throws Exception {
+        String username = newUsername();
+        Browser browser = registered(username);
+        Long userId = user(username).getId();
+        jdbc.update("update refresh_tokens set created_at = ? where user_id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusDays(30).plusMinutes(2)), userId);
+
+        assertStatus(200, browser.send(post("/api/auth/keep-alive")));
+        assertTrue(jdbc.queryForObject("select extract(epoch from expires_at - last_used_at) "
+                + "from refresh_tokens where user_id = ?", Integer.class, userId) <= 120);
+    }
+
+    @Test
+    void anEndedSessionCannotBeKeptAlive() throws Exception {
+        Browser browser = registered(newUsername());
+        String access = browser.accessToken;
+        assertStatus(200, browser.send(post("/api/auth/logout")));
+
+        browser.accessToken = access;
+        assertStatus(401, browser.send(post("/api/auth/keep-alive")));
+    }
+
+    @Test
     void theScreenUnlocksOnlyWithTheRightPassword() throws Exception {
         Browser browser = registered(newUsername());
 

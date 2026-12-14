@@ -57,6 +57,17 @@ export const refreshSession = () => {
   return refreshing;
 };
 
+const KEEP_ALIVE_MS = 30_000;
+let keptAlive = 0;
+
+/** The server ends a session left idle, so it is told while the person is using the app. */
+export const keepSessionAlive = () => {
+  if (!getSession() || Date.now() - keptAlive < KEEP_ALIVE_MS) return;
+  keptAlive = Date.now();
+  // A refusal is dealt with below, like any other request's; a lost connection is retried later
+  apiClient.post('/api/auth/keep-alive').catch(() => {});
+};
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {

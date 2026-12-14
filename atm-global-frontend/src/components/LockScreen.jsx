@@ -48,7 +48,7 @@ const LockScreen = ({ onUnlock }) => {
         {error && <p role="alert" className="text-red-500 text-sm font-bold text-center">{error}</p>}
         <input
           key={useCode ? 'code' : 'password'}
-          type={useCode ? 'text' : 'password'}
+          type="password"
           inputMode={useCode ? 'numeric' : undefined}
           autoComplete={useCode ? 'one-time-code' : 'current-password'}
           aria-label={useCode ? 'Authenticator code' : 'Password'}

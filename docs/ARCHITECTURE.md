@@ -82,7 +82,8 @@ Server data is held by TanStack Query. The access token is held in memory only.
 
 ## How a request is handled
 
-1. **Flood limit** by address, before anything else is done.
+1. **Flood limit** by address, before anything else is done. Blocked addresses are turned away
+   from signing in here, and failed sign-ins are counted.
 2. **HTTPS check** (production), request size limit, request id.
 3. **JWT filter**: signature, issuer, audience, expiry, a live session, the same address. The role
    is read from the database, not from the token.

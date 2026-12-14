@@ -13,6 +13,7 @@ import IdleCountdownModal from './components/IdleCountdownModal';
 import LanguageSelector from './components/LanguageSelector';
 import { useIdleTimeout } from './hooks/useIdleTimeout';
 import { useLiveUpdates } from './hooks/useLiveUpdates';
+import { keepSessionAlive } from './api/axiosClient';
 import { useAlerts } from './api/queries';
 import { useAuth } from './auth/context';
 import { GlobalContext, useGlobal } from './global';
@@ -127,7 +128,7 @@ const App = () => {
   const [privacyMode, setPrivacyMode] = useState(false);
   const { isAuthenticated, logout } = useAuth();
 
-  const { showCountdown, countdown, resetTimer } = useIdleTimeout(isAuthenticated, logout);
+  const { showCountdown, countdown, resetTimer } = useIdleTimeout(isAuthenticated, logout, keepSessionAlive);
   const live = useLiveUpdates(isAuthenticated);
 
   return (

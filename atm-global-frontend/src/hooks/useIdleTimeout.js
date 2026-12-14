@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const IDLE_MS = 5 * 60_000;
-const WARNING_MS = 10_000;
+// Signed out after nine and a half idle minutes: within the ten the server allows
+const IDLE_MS = 9 * 60_000;
+export const WARNING_SECONDS = 30;
+const WARNING_MS = WARNING_SECONDS * 1000;
 // Shared between tabs, so that a quiet tab does not sign out someone working in another
 const ACTIVITY_KEY = 'atm_last_activity';
 const EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 'wheel', 'scroll'];
@@ -9,14 +11,15 @@ const EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 
 const LISTEN = { capture: true, passive: true };
 
 /**
- * Calls onTimeout after five minutes without input, warning for the last ten seconds.
+ * Calls onTimeout after that long without input, warning for the last part of it, and
+ * onActivity while there is input.
  * Time is read from the clock, so throttled background tabs stay accurate.
  * Once the warning is due, input no longer counts: only resetTimer or signing out answers it.
  * Otherwise moving the mouse towards "Logout Now" would close the warning.
  *
  * Returns: { showCountdown, countdown, resetTimer }
  */
-export const useIdleTimeout = (enabled, onTimeout) => {
+export const useIdleTimeout = (enabled, onTimeout, onActivity) => {
   const [countdown, setCountdown] = useState(null);
   const lastWrite = useRef(0);
 
@@ -25,8 +28,9 @@ export const useIdleTimeout = (enabled, onTimeout) => {
     if (now - lastWrite.current > 1000) {
       lastWrite.current = now;
       localStorage.setItem(ACTIVITY_KEY, String(now));
+      onActivity?.();
     }
-  }, []);
+  }, [onActivity]);
 
   useEffect(() => {
     if (!enabled) return undefined;

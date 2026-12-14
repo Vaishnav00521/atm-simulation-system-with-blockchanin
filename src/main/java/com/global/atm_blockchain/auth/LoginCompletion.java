@@ -32,7 +32,7 @@ public class LoginCompletion {
     public Map<String, Object> signIn(User user, HttpServletRequest request, HttpServletResponse response) {
         SessionService.Issued issued = sessions.open(user, clientIpResolver.resolve(request),
                 request.getHeader(HttpHeaders.USER_AGENT));
-        cookies.write(response, issued.refreshToken(), issued.sessionExpires());
+        cookies.write(response, issued.refreshToken(), issued.cookieExpires());
         devices.signedIn(user, request, response, clientIpResolver.resolve(request));
         return body(issued.accessToken(), user);
     }

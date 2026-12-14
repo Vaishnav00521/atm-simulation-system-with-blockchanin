@@ -68,7 +68,7 @@ const TwoFactorPanel = () => {
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input type="password" autoComplete="current-password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
-            <input type="text" autoComplete="one-time-code" aria-label="Authenticator or recovery code" placeholder="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} className={inputClass} />
+            <input type="password" autoComplete="one-time-code" aria-label="Authenticator or recovery code" placeholder="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} className={inputClass} />
           </div>
           <div className="flex flex-wrap gap-3">
             <button type="button" disabled={!password || !code} onClick={() => act('disable')} className="bg-red-500/10 text-red-400 border border-red-500/20 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-bold">

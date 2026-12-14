@@ -46,6 +46,10 @@ read-only.
 Concurrency and cross-account tests, a k6 staging test, completed `.env.example`, unused code and
 dependencies removed.
 
+### After phase 5
+The idle warning's "Logout Now" was fixed. Then: blocking of attacking addresses, a ten minute
+idle timeout enforced by the server, and masking of setup keys, recovery codes and typed codes.
+
 ## Verification at the end of phase 5
 
 | Check | Result |

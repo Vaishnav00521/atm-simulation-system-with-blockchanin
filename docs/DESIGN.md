@@ -109,8 +109,14 @@ A user with neither a passkey nor an authenticator is told to set one up before 
 | Trigger | Result |
 | --- | --- |
 | Window loses focus, tab hidden, or 120 seconds idle on the dashboard | Lock screen. A system passkey prompt does not count |
-| Five minutes idle anywhere | A 10 second countdown, then sign out. The warning stays until "Stay Logged In" or "Logout Now" is chosen |
+| Nine minutes idle anywhere | A 30 second countdown, then sign out. The warning stays until "Stay Logged In" or "Logout Now" is chosen |
 | Mouse, keys, touch or scrolling | Resets the timers, except once the idle warning shows. Tabs share the idle time |
+
+## Secrets on screen
+
+The authenticator setup key and the recovery codes are shown as `*` with a "Show" button (and
+copy buttons, so they can be saved without being shown). Code and password fields hide what is
+typed.
 
 ## Privacy mode
 

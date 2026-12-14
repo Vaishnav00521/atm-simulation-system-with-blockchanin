@@ -27,9 +27,9 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 
 | Layer | Tool | Count | Proves |
 | --- | --- | --- | --- |
-| API | JUnit, Spring, Testcontainers | 175 tests, 31 classes | Rules, security and integrity against a real PostgreSQL |
+| API | JUnit, Spring, Testcontainers | 185 tests, 33 classes | Rules, security and integrity against a real PostgreSQL |
 | Web static checks | ESLint, Vite build | | The app compiles and follows hook rules |
-| End to end | Playwright, Chromium | 21 tests | Main journeys through the real API |
+| End to end | Playwright, Chromium | 22 tests | Main journeys through the real API |
 | Load | k6 | 1 script | Behaviour under many users (not yet run) |
 
 ## The acceptance checks
@@ -49,8 +49,8 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | --- | --- |
 | Money | `PaymentEndpointTest` (11), `ConcurrentPaymentsTest` (4), `ConcurrentRequestsTest` (2), `ScheduledPaymentsTest` (7), `ScheduleEndpointTest` (3) |
 | Ledger | `LedgerChainTest` (10), `AdminTest` (1) |
-| Sign-in | `RegistrationAndLoginTest` (8), `SessionTest` (15), `TwoFactorTest` (8), `PasskeyTest` (12), `ApprovalTest` (11), `ChallengeStoreTest` (2) |
-| Protection | `AbuseLimitsTest` (8), `AccountProtectionTest` (8), `SecurityBehaviourTest` (9), `AccessRulesTest` (2), `OtherAccountsTest` (2), `TransportProtectionTest` (3), `ClientIpResolverTest` (4) |
+| Sign-in | `RegistrationAndLoginTest` (8), `SessionTest` (18), `TwoFactorTest` (8), `PasskeyTest` (12), `ApprovalTest` (11), `ChallengeStoreTest` (2) |
+| Protection | `AbuseLimitsTest` (8), `AccountProtectionTest` (8), `SecurityBehaviourTest` (9), `AccessRulesTest` (2), `OtherAccountsTest` (2), `TransportProtectionTest` (3), `ClientIpResolverTest` (4), `AttackGuardTest` (4), `AttackGuardWebTest` (3) |
 | Keys and startup | `EncryptionKeyTest` (5), `StartupSecretsTest` (6), `AtmBlockchainApplicationTests` (1) |
 | Oversight | `FraudAlertTest` (8), `SignInAlertAndAuditTest` (5) |
 | Output | `ExportTest` (4), `ErrorFormatWebTest` (4) |
@@ -70,7 +70,7 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | File | Covers |
 | --- | --- |
 | `e2e/money.spec.js` (12) | Withdrawal and receipt, live transfer, read-only assistant, large payment alert, privacy shield on scroll and touch, passkey prompt against the shield, no factor no withdrawal, authenticator approval and cancel, daily limit, an unanswered payment stays Processing, scheduled payment, blockchain screens gone |
-| `e2e/sign-in.spec.js` (9) | Register, reload and sign out; second tab; authenticator sign-in; security phrase and password change; passkey sign-in; business app link; phone menu; the idle warning and "Logout Now" |
+| `e2e/sign-in.spec.js` (10) | Register, reload and sign out; second tab; authenticator sign-in; security phrase and password change; passkey sign-in; business app link; phone menu; the idle warning and "Logout Now"; keep-alive; hidden setup key and recovery codes |
 
 The harness starts its own database container and the API from `target/`, with its own keys and
 raised limits. **Rebuild the jar after changing server code.** Passkeys use Chrome's virtual

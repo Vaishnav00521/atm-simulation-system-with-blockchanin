@@ -86,7 +86,7 @@ const ApprovalDialog = ({ terms, onApproved, onCancel }) => {
 
         {methods.data?.totp && (
           <form onSubmit={withCode} className="flex gap-2">
-            <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength="6" aria-label="Authenticator code" placeholder="Authenticator code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="flex-1 min-w-0 bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white font-mono focus:outline-none focus:border-emerald-500" />
+            <input type="password" inputMode="numeric" autoComplete="one-time-code" maxLength="6" aria-label="Authenticator code" placeholder="Authenticator code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="flex-1 min-w-0 bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white font-mono focus:outline-none focus:border-emerald-500" />
             <button type="submit" disabled={busy || code.length !== 6} className="bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-white px-4 rounded-xl text-sm font-bold">
               Approve
             </button>

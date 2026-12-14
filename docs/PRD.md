@@ -54,7 +54,7 @@ All requirements below are built unless marked otherwise.
 | A5 | Before the password, the sign-in page shows the user's own security phrase |
 | A6 | Optional two-factor sign-in with an authenticator app, with 10 one-time recovery codes |
 | A7 | Optional sign-in with a passkey, without a password |
-| A8 | Stay signed in across reloads and tabs; sign out, and sign out everywhere |
+| A8 | Stay signed in across reloads and tabs while active; sign out, and sign out everywhere |
 | A9 | Change the password, which ends every session |
 
 ### Money
@@ -75,11 +75,11 @@ All requirements below are built unless marked otherwise.
 
 | ID | Requirement |
 | --- | --- |
-| P1 | The screen is covered when the user leaves it, and the session ends after five idle minutes |
+| P1 | The screen is covered when the user leaves it, and the session ends within ten idle minutes, in the browser and on the server |
 | P2 | Fraud alerts for large payments, a sign-in from a new browser and repeated refusals |
 | P3 | A record of sign-ins, payments and security changes that each user can read and nobody can edit |
-| P4 | Rate limits on sign-in, codes, payments, the assistant and exports |
-| P5 | The administrator can verify the ledger and read all alerts (API only; there is no admin screen) |
+| P4 | Rate limits on sign-in, codes, payments, the assistant and exports; addresses that keep attacking are blocked from signing in for a while |
+| P5 | The administrator can verify the ledger, read all alerts and list blocked addresses (API only; there is no admin screen) |
 
 ### Assistant
 

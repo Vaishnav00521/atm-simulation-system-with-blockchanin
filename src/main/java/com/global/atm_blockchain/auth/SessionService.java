@@ -19,16 +19,21 @@ import java.util.UUID;
 
 /**
  * Sessions live in the database, so that logging out still counts after a restart. A
- * short access token names its session; a refresh token, replaced on every use, keeps
- * the session alive.
+ * short access token names its session, and a refresh token, replaced on every use, gets
+ * new access tokens. A session ends when the person has been idle too long: only signing
+ * in and keepAlive, which the web app sends while it is being used, push that time back.
  */
 @Service
 public class SessionService {
 
     public static final String ENDED = "Your session has ended. Please log in again.";
 
-    /** refreshToken is null when only the access token was renewed. */
-    public record Issued(String accessToken, String refreshToken, LocalDateTime sessionExpires, User user) {}
+    /**
+     * refreshToken is null when only the access token was renewed. cookieExpires is how long the
+     * browser keeps the cookie, which is the longest the session can last: whether it still
+     * works is decided here.
+     */
+    public record Issued(String accessToken, String refreshToken, LocalDateTime cookieExpires, User user) {}
 
     private final SessionRepository sessions;
     private final JwtUtil jwtUtil;
@@ -50,10 +55,19 @@ public class SessionService {
         LocalDateTime now = LocalDateTime.now();
         String id = UUID.randomUUID().toString();
         String refreshToken = id + "." + Tokens.random();
-        Session session = new Session(id, user, Tokens.hash(refreshToken), now,
-                now.plus(properties.refreshTokenTtl()), ip, userAgent);
+        LocalDateTime longest = now.plus(properties.sessionMaxAge());
+        Session session = new Session(id, user, Tokens.hash(refreshToken), now, idleUntil(now, now), ip, userAgent);
         sessions.save(session);
-        return new Issued(access(user, id), refreshToken, now.plus(properties.refreshTokenTtl()), user);
+        return new Issued(access(user, id), refreshToken, longest, user);
+    }
+
+    /** The person is still there: the idle time starts again. No token changes. */
+    @Transactional
+    public void keepAlive(String sessionId) {
+        LocalDateTime now = LocalDateTime.now();
+        sessions.lock(sessionId)
+                .filter(session -> session.isActive(now))
+                .ifPresent(session -> session.keepAlive(now, idleUntil(now, session.getCreatedAt())));
     }
 
     /**
@@ -74,10 +88,9 @@ public class SessionService {
             User user = (User) Hibernate.unproxy(session.getUser());
             if (Tokens.sameHash(hash, session.getTokenHash())) {
                 String next = id + "." + Tokens.random();
-                LocalDateTime expires = earlier(now.plus(properties.refreshTokenTtl()),
-                        session.getCreatedAt().plus(properties.sessionMaxAge()));
-                session.rotate(Tokens.hash(next), now, expires, ip);
-                return new Issued(access(user, id), next, expires, user);
+                session.rotate(Tokens.hash(next), now, ip);
+                return new Issued(access(user, id), next,
+                        session.getCreatedAt().plus(properties.sessionMaxAge()), user);
             }
             if (Tokens.sameHash(hash, session.getPreviousHash())
                     && session.getRotatedAt().plus(properties.rotationGrace()).isAfter(now)) {
@@ -153,8 +166,11 @@ public class SessionService {
         return dot == 36 ? Optional.of(refreshToken.substring(0, dot)) : Optional.empty();
     }
 
-    private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
-        return a.isBefore(b) ? a : b;
+    /* Idle time from now, but never past the longest a session may last. */
+    private LocalDateTime idleUntil(LocalDateTime now, LocalDateTime created) {
+        LocalDateTime idle = now.plus(properties.refreshTokenTtl());
+        LocalDateTime longest = created.plus(properties.sessionMaxAge());
+        return idle.isBefore(longest) ? idle : longest;
     }
 
     private static ApiException loginAgain() {

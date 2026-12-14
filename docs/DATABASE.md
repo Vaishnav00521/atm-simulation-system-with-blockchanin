@@ -124,12 +124,13 @@ Primary key `(user_id, idempotency_key)`; `request_hash`, `transaction_id`, `cre
 
 ### `audit_log` (append-only)
 `id`, `username`, `action`, `detail` varchar(255), `ip_address`, `outcome`, `created_at`.
-Index on `(username, created_at)`.
+Index on `(username, created_at)`. Events that belong to no account use `(system)` or `(network)`,
+which nobody can register.
 
 ### `refresh_tokens`
 One row per signed-in browser: `id` (session id), `user_id`, `token_hash`, `previous_hash`,
 `rotated_at`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`, `ip_address`, `user_agent`.
-Only hashes of tokens are stored.
+Only hashes of tokens are stored. `expires_at` is the end of the idle time.
 
 ### `passkeys`
 `id`, `user_id`, `credential_id` (unique), `public_key`, `sign_count`, `label`, `created_at`,

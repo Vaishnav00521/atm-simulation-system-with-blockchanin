@@ -5,6 +5,7 @@ import com.global.atm_blockchain.config.SecurityConfig;
 import com.global.atm_blockchain.config.properties.PropertiesConfig;
 import com.global.atm_blockchain.controller.ScheduledTransactionController;
 import com.global.atm_blockchain.security.AuditLogService;
+import com.global.atm_blockchain.auth.AttackGuard;
 import com.global.atm_blockchain.auth.RateLimits;
 import com.global.atm_blockchain.auth.SessionService;
 import com.global.atm_blockchain.service.ScheduledTransactionService;
@@ -36,6 +37,7 @@ class ErrorFormatWebTest {
     @MockitoBean private ScheduledTransactionService scheduledTransactionService;
     @MockitoBean private SessionService sessionService;
     @MockitoBean private AuditLogService auditLogService;
+    @MockitoBean private AttackGuard attackGuard;
 
     @Test
     void unexpectedErrorsDoNotExposeInternals() throws Exception {

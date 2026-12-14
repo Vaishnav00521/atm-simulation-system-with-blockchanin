@@ -39,7 +39,7 @@ const PasswordPanel = () => {
       {FIELDS.map((field) => (
         <input
           key={field.id}
-          type={field.id === 'code' ? 'text' : 'password'}
+          type="password"
           aria-label={field.label}
           placeholder={field.label}
           autoComplete={field.autoComplete}
