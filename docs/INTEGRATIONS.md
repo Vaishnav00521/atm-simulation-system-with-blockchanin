@@ -37,7 +37,7 @@ Whatever a user types goes to Google when the assistant cannot answer it itself,
 says so. Without a key, balance and history questions still work.
 
 Another model can be used by writing a class that implements
-[LlmClient](../src/main/java/com/global/atm_blockchain/assistant/LlmClient.java). Keep it without
+[LlmClient](../backend/src/main/java/com/global/atm_blockchain/assistant/LlmClient.java). Keep it without
 tools.
 
 Model names are retired over time. If answers stop, check the current name and set `GEMINI_MODEL`.
@@ -64,20 +64,19 @@ the audio to their maker to recognise it.
 `PROXY_SECRET`, and serves the app for every other address. Live updates connect to the API
 directly.
 
-**nginx** ([nginx.conf](../atm-global-frontend/nginx.conf)): used by the Docker image; forwards
+**nginx** ([nginx.conf](../frontend/nginx.conf)): used by the Docker image; forwards
 `/api` and `/ws`.
 
 ## API hosting
 
-**Render** ([render.yaml](../render.yaml)) builds the [Dockerfile](../Dockerfile) and checks `/`.
+**Render** ([render.yaml](../render.yaml)) builds the [Dockerfile](../backend/Dockerfile) and checks `/`.
 The container also has its own health check. Run one instance.
 
 ## Business app
 
 `VITE_CASHFLOW_URL`, set when the web app is built, adds a link on the sign-in page and menu to a
 separate app for businesses. It opens in a new tab and carries nothing about the visitor: no
-shared accounts, data or sign-in. See [LINKING_PLAN.md](LINKING_PLAN.md); only its first stage is
-built.
+shared accounts, data or sign-in.
 
 ## Development services
 

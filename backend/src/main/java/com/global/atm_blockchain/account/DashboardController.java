@@ -1,0 +1,32 @@
+package com.global.atm_blockchain.account;
+
+import com.global.atm_blockchain.common.ApiException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.security.Principal;
+
+@RestController
+@RequestMapping("/api/dashboard")
+public class DashboardController {
+
+    private final UserRepository userRepository;
+    private final AccountService accounts;
+    private final Money money;
+
+    public DashboardController(UserRepository userRepository, AccountService accounts, Money money) {
+        this.userRepository = userRepository;
+        this.accounts = accounts;
+        this.money = money;
+    }
+
+    @GetMapping("/metrics")
+    public DashboardMetrics getLiveMetrics(Principal principal) {
+        User user = userRepository.findByUsername(principal.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        return new DashboardMetrics(accounts.balance(user.getId()), money.currency());
+    }
+}

@@ -22,6 +22,7 @@ jobs:
           cache: maven
       # The tests start a throwaway PostgreSQL with the runner's Docker
       - run: chmod +x mvnw && ./mvnw -B verify
+        working-directory: backend
 
   frontend:
     name: Frontend (lint and build)
@@ -34,7 +35,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run lint --workspace=atm-global-frontend
+      - run: npm run lint --workspace=frontend
       - run: npm run build
 
   e2e:
@@ -53,15 +54,16 @@ jobs:
           node-version: '22'
           cache: npm
       - run: chmod +x mvnw && ./mvnw -B -q package -DskipTests
+        working-directory: backend
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-        working-directory: atm-global-frontend
-      - run: npm run test:e2e --workspace=atm-global-frontend
+        working-directory: frontend
+      - run: npm run test:e2e --workspace=frontend
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: playwright-report
-          path: atm-global-frontend/playwright-report
+          path: frontend/playwright-report
 
   secrets:
     name: Secret scan

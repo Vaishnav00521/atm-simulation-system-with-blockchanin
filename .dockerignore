@@ -1,3 +1,4 @@
+# For the web image, which is built from the repository root (the API has backend/.dockerignore).
 # Only sources go into images: never local settings or secrets
 .git
 .env
@@ -8,8 +9,7 @@
 **/dist
 **/test-results
 **/playwright-report
-target
-data
+backend
 backups
 .idea
 .vscode

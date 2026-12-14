@@ -70,7 +70,7 @@ Removing `DB_NAME` and running the same command goes back to the original databa
 ### A hosted database
 
 Create an empty database, and the application's account if the server does not have it
-([db/init/01-app-user.sql](../db/init/01-app-user.sql)). Then, with `psql` and `pg_restore`
+([db/init/01-app-user.sql](../backend/db/init/01-app-user.sql)). Then, with `psql` and `pg_restore`
 installed:
 
 ```bash

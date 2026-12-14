@@ -195,7 +195,7 @@ must be checked against the signed-in user or organisation at the point where da
    docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 dir /repo --redact   # files
    docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact   # history
    npm audit                                                                                 # each package tree
-   ./mvnw dependency:list -DincludeScope=runtime     # check every library and version against osv.dev
+   cd backend && ./mvnw dependency:list -DincludeScope=runtime     # check every library and version against osv.dev
    ```
 3. For every FAIL, reproduce it locally, ideally as a test that fails now.
 4. For each important PASS, show the attack being refused. A test of the happy path proves nothing.
@@ -247,14 +247,14 @@ Spring Boot, React, PostgreSQL, a hash-chained double-entry ledger, an AI assist
 
 | Area | Look in |
 |---|---|
-| Sign-in, sessions, 2FA, passkeys, rate limits | `src/main/java/com/global/atm_blockchain/auth/`, `config/`, `util/` |
-| Payments | `payment/`, `account/`, `service/ScheduledTransactionService.java` |
-| Ledger, hash chain, database rights | `ledger/`, `db/migration/`, `db/init/` |
-| Assistant | `assistant/`, `controller/AiController.java` |
+| Sign-in, sessions, 2FA, passkeys, rate limits | `backend/src/main/java/com/global/atm_blockchain/auth/`, `config/` |
+| Payments | `payment/`, `account/`, `schedule/` |
+| Ledger, hash chain, database rights | `ledger/`, `db/migration/`, `backend/db/init/` |
+| Assistant | `assistant/` |
 | Live updates | `realtime/` |
-| Encryption, audit, exports | `security/`, `export/`, `service/PdfReceiptService.java` |
-| Browser | `atm-global-frontend/src/` |
-| Deployment | `Dockerfile`, `docker-compose.yml`, `render.yaml`, both `vercel.json`, `.github/workflows/` |
+| Encryption, audit, exports | `crypto/`, `audit/`, `export/` |
+| Browser | `frontend/src/` |
+| Deployment | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `render.yaml`, both `vercel.json`, `.github/workflows/` |
 
 Must always be true: no balance goes negative; one request moves money once; the application's
 database account cannot change the ledger or audit log; a changed ledger row fails verification; the
@@ -264,7 +264,7 @@ start without its secrets.
 Look hard at: the Vercel rewrite and `PROXY_SECRET`, which have only been tested locally; pushing
 `main` deploys the live site.
 
-Run: `./mvnw verify` and `npm run test:e2e --workspace=atm-global-frontend` (both need Docker).
+Run: `./mvnw verify` in `backend/` and `npm run test:e2e --workspace=frontend` (both need Docker).
 
 ### Business app (`cashflow-platform`, its own folder and GitHub branch)
 

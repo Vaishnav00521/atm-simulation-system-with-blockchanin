@@ -29,13 +29,13 @@ How to add or change something without breaking what protects the money. Read
 
 ## Adding an endpoint
 
-1. Request and response records in `dto/`, with validation annotations.
-2. A method in a controller. Take `Principal`; put logic in a service.
-3. Check [SecurityConfig](../src/main/java/com/global/atm_blockchain/config/SecurityConfig.java):
+1. Request and response records, with validation annotations, in the feature's package.
+2. A method in that package's controller. Take `Principal`; put logic in a service.
+3. Check [SecurityConfig](../backend/src/main/java/com/global/atm_blockchain/config/SecurityConfig.java):
    anything not listed as public needs a signed-in user, and `/api/admin/**` needs `ADMIN`.
 4. Check that the endpoint falls under the right rate limit
-   ([RateLimitInterceptor](../src/main/java/com/global/atm_blockchain/auth/RateLimitInterceptor.java),
-   [WebMvcSecurityConfig](../src/main/java/com/global/atm_blockchain/config/WebMvcSecurityConfig.java)).
+   ([RateLimitInterceptor](../backend/src/main/java/com/global/atm_blockchain/auth/RateLimitInterceptor.java),
+   [WebMvcSecurityConfig](../backend/src/main/java/com/global/atm_blockchain/config/WebMvcSecurityConfig.java)).
 5. Write an audit event if it changes something or gives data out.
 6. If it needs a new request header, add it to the CORS allowed headers.
 7. Tests: success, not signed in, another user's data, invalid input.
@@ -43,7 +43,7 @@ How to add or change something without breaking what protects the money. Read
 
 ## Changing the database
 
-1. New file `src/main/resources/db/migration/V4__short_name.sql` (the next free number).
+1. New file `backend/src/main/resources/db/migration/V4__short_name.sql` (the next free number).
 2. `grant` exactly what `${appUser}` needs on new tables and columns.
 3. Money columns `numeric(19,2)` with a check; times `timestamptz(6)`.
 4. Update the entity; Hibernate validates it at startup.
@@ -56,9 +56,9 @@ How to add or change something without breaking what protects the money. Read
 This touches the ledger, so take it step by step.
 
 1. Add it to
-   [PaymentType](../src/main/java/com/global/atm_blockchain/payment/PaymentType.java).
+   [PaymentType](../backend/src/main/java/com/global/atm_blockchain/payment/PaymentType.java).
 2. New migration: widen the `transactions.type` check and the `transactions_parties` check.
-3. In [PaymentService](../src/main/java/com/global/atm_blockchain/payment/PaymentService.java):
+3. In [PaymentService](../backend/src/main/java/com/global/atm_blockchain/payment/PaymentService.java):
    decide payer and payee, whether limits and approval apply, and which bank account takes the
    other side.
 4. If it takes money out: add the approval action (and the `payment_approvals.action` check), and
@@ -71,13 +71,13 @@ This touches the ledger, so take it step by step.
 
 ## Adding a screen
 
-1. A page in `atm-global-frontend/src/pages/`, loaded lazily in `App.jsx`, inside `ProtectedRoute`.
+1. A page in `frontend/src/pages/`, loaded lazily in `App.jsx`, inside `ProtectedRoute`.
 2. Fetch with TanStack Query (`api/queries.js`); refresh after changes.
 3. Payments go through the existing hooks, which keep the idempotency key until the server gives a
    definite answer.
 4. Anything needing approval uses `useApproval` (`withApproval`).
 5. Respect privacy mode for amounts; label controls; show errors with `role="alert"`.
-6. Text in the navigation or assistant goes into all six files in `locales/`.
+6. Text in the navigation or assistant goes into all six files in `i18n/locales/`.
 7. A Playwright test for the main path.
 
 ## Changing the assistant
@@ -89,7 +89,7 @@ This touches the ledger, so take it step by step.
 
 ## Adding a language
 
-`atm-global-frontend/src/languages.js`, `i18n.js`, a `locales/<code>.json`, the `Language` enum,
+`frontend/src/i18n/languages.js`, `i18n/index.js`, an `i18n/locales/<code>.json`, the `Language` enum,
 `assistant/messages_<code>.properties`, and the balance and history keywords in
 `AssistantService`.
 

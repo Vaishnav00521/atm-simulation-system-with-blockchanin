@@ -45,9 +45,3 @@ k6 run -e BASE_URL=https://staging-api.example.com -e STAGING_HOST=staging-api.e
 The minutes may add up to 8 at most, because the script does not renew its access tokens.
 Afterwards, sign in as the administrator and check the ledger with
 `GET /api/admin/ledger/verify`.
-
-## LoadTest.java, on your own computer
-
-[LoadTest.java](LoadTest.java) is the older generator, run by [run.sh](run.sh) against a
-throwaway Docker copy. Use it for the business app (`app=cashflow`). Its demo bank mode predates
-payment approvals, so its withdrawals and transfers are now refused.

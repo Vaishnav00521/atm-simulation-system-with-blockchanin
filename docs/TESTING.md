@@ -3,12 +3,12 @@
 ## Run everything
 
 ```bash
-./mvnw verify                                        # API tests; needs Docker
-npm run lint --workspace=atm-global-frontend
+(cd backend && ./mvnw verify)                        # API tests; needs Docker
+npm run lint --workspace=frontend
 npm run build
 
-./mvnw package -DskipTests                           # then the browser tests
-cd atm-global-frontend
+(cd backend && ./mvnw package -DskipTests)           # then the browser tests
+cd frontend
 npx playwright install chromium                      # once
 npm run test:e2e
 ```
@@ -16,9 +16,9 @@ npm run test:e2e
 Parts of the suite:
 
 ```bash
-./mvnw test -Dtest=LedgerChainTest
-./mvnw test -Dtest=ApprovalTest,SessionTest
-cd atm-global-frontend && npx playwright test money.spec.js -g "withdraw"
+(cd backend && ./mvnw test -Dtest=LedgerChainTest)
+(cd backend && ./mvnw test -Dtest=ApprovalTest,SessionTest)
+cd frontend && npx playwright test money.spec.js -g "withdraw"
 ```
 
 The browser tests need ports 8081 and 5173 free, so stop `docker compose` and dev servers first.
@@ -72,7 +72,7 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | `e2e/money.spec.js` (12) | Withdrawal and receipt, live transfer, read-only assistant, large payment alert, privacy shield on scroll and touch, passkey prompt against the shield, no factor no withdrawal, authenticator approval and cancel, daily limit, an unanswered payment stays Processing, scheduled payment, blockchain screens gone |
 | `e2e/sign-in.spec.js` (10) | Register, reload and sign out; second tab; authenticator sign-in; security phrase and password change; passkey sign-in; business app link; phone menu; the idle warning and "Logout Now"; keep-alive; hidden setup key and recovery codes |
 
-The harness starts its own database container and the API from `target/`, with its own keys and
+The harness starts its own database container and the API from `backend/target/`, with its own keys and
 raised limits. **Rebuild the jar after changing server code.** Passkeys use Chrome's virtual
 authenticator. Failed runs keep a trace.
 

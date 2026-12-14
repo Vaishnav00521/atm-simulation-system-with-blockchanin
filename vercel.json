@@ -1,7 +1,7 @@
 {
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
-  "outputDirectory": "atm-global-frontend/dist",
+  "outputDirectory": "frontend/dist",
   "routes": [
     {
       "src": "/(.*)",

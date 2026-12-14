@@ -44,7 +44,7 @@ For development without rebuilding images:
 
 ```bash
 docker compose up -d db     # PostgreSQL on localhost:5432
-./mvnw spring-boot:run      # API on http://localhost:8081
+cd backend && ./mvnw spring-boot:run   # API on http://localhost:8081
 npm install && npm run dev  # web app on http://localhost:5173
 ```
 
@@ -53,8 +53,8 @@ All settings are described in [docs/SETUP.md](docs/SETUP.md).
 ## Tests
 
 ```bash
-./mvnw verify                  # API; needs Docker
-npm run lint --workspace=atm-global-frontend && npm run build
+(cd backend && ./mvnw verify)   # API; needs Docker
+npm run lint --workspace=frontend && npm run build
 ```
 
 Browser and load tests, and what each proves: [docs/TESTING.md](docs/TESTING.md).
@@ -81,14 +81,25 @@ Browser and load tests, and what each proves: [docs/TESTING.md](docs/TESTING.md)
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `src/` | The API, its migrations and tests |
-| `atm-global-frontend/` | The web app, with browser tests in `e2e/` |
-| `db/init/` | Creates the application's database account |
-| `scripts/` | Backup and restore |
-| `loadtest/` | A [k6 test for a staging copy, and an older generator](loadtest/README.md) |
-| `docs/` | Documentation |
+```text
+atm-blockchain/
+├── backend/                 Spring Boot API
+│   ├── src/main/java/…      code, one package per feature
+│   ├── src/main/resources/  settings, assistant messages, migrations (db/migration/)
+│   ├── src/test/            API tests, in the same feature packages
+│   ├── db/init/             creates the application's database account
+│   ├── Dockerfile
+│   └── pom.xml, mvnw
+├── frontend/                React web app
+│   ├── src/                 api, components, context, hooks, i18n, lib, pages
+│   ├── e2e/                 browser tests
+│   └── Dockerfile, nginx.conf
+├── docs/                    documentation
+├── loadtest/                k6 test for a staging copy
+├── scripts/                 encrypted backup and restore
+├── docker-compose.yml       the whole application on one machine
+└── .env.example             settings; copy to .env
+```
 
 ## Limitations
 

@@ -29,7 +29,7 @@ Dark interface, styled with Tailwind utility classes.
 | Font | Inter, falling back to the system font |
 | Scrollbars | 5px thin, turning emerald on hover (`custom-scrollbar`) |
 
-[tailwind.config.js](../atm-global-frontend/tailwind.config.js) also defines `brand` colours.
+[tailwind.config.js](../frontend/tailwind.config.js) also defines `brand` colours.
 The screens mostly use Tailwind's own zinc and emerald instead.
 
 Icons come from `lucide-react`; motion from `framer-motion`.

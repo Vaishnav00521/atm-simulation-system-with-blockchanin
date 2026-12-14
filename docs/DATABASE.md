@@ -10,12 +10,12 @@ PostgreSQL 17. Flyway owns the schema; Hibernate only checks that the entities m
 | Owner (`atm_owner`) | Flyway migrations, backups | Everything |
 | Application (`atm_app`) | The running API | Only what the grants below allow |
 
-[db/init/01-app-user.sql](../db/init/01-app-user.sql) creates the application account. In
+[db/init/01-app-user.sql](../backend/db/init/01-app-user.sql) creates the application account. In
 production the API refuses to start if its account can change the ledger, transactions or audit log.
 
 ## Migrations
 
-| File in [db/migration](../src/main/resources/db/migration/) | Adds |
+| File in [db/migration](../backend/src/main/resources/db/migration/) | Adds |
 | --- | --- |
 | `V1__ledger_schema.sql` | Users, accounts, transactions, ledger, idempotency keys, audit log, sessions, passkeys, recovery codes, standing orders, fraud alerts, triggers, grants |
 | `V2__payment_approvals.sql` | `payment_approvals`, and `scheduled_transactions.approval_id` |

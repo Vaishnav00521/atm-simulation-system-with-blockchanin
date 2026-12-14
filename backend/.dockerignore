@@ -1,0 +1,7 @@
+# Only sources go into the image: never local settings or secrets
+.env
+.env.*
+**/.env
+**/.env.*
+target
+data

@@ -50,12 +50,12 @@ docker compose down -v      # stop and DELETE the data
 
 ```bash
 docker compose up -d db     # PostgreSQL on localhost:5432
-./mvnw spring-boot:run      # API on http://localhost:8081
+cd backend && ./mvnw spring-boot:run   # API on http://localhost:8081
 npm install && npm run dev  # web app on http://localhost:5173
 ```
 
-On Windows use `mvnw.cmd` instead of `./mvnw`. Run the API from the project folder, where `.env`
-is read. The web dev server forwards `/api` and `/ws` to port 8081.
+On Windows use `mvnw.cmd` instead of `./mvnw`. The API reads `.env` from the project root, one
+level above `backend/`. The web dev server forwards `/api` and `/ws` to port 8081.
 
 If port 5432 is taken, set `DB_PORT` in `.env`.
 
@@ -155,20 +155,20 @@ a release.
    owner, before the first start:
 
    ```bash
-   APP_DB_PASSWORD='<a new password>' psql "<owner connection string>" -f db/init/01-app-user.sql
+   APP_DB_PASSWORD='<a new password>' psql "<owner connection string>" -f backend/db/init/01-app-user.sql
    ```
 
    Migrations run at startup. This version starts with an empty database: nothing is carried over
    from the MySQL database of earlier versions.
 2. **API.** [render.yaml](../render.yaml) describes a Render service built from the
-   [Dockerfile](../Dockerfile); any container host works. Run **one instance**. Set the required
+   [Dockerfile](../backend/Dockerfile); any container host works. Run **one instance**. Set the required
    variables above.
 3. **Checkpoints.** A host that empties its disk on each deploy loses the checkpoint file. Attach
    a persistent disk and point `LEDGER_CHECKPOINT_FILE` at it.
 4. **Web app.** [vercel.json](../vercel.json) builds on Vercel and forwards `/api` to the API, so
    that cookies are first-party. Set `PROXY_SECRET` in Vercel and in the API to the same value,
    or every visitor seems to come from Vercel and they share one rate limit. For your own API,
-   change its address in both `vercel.json` files (root and `atm-global-frontend/`) and set
+   change its address in both `vercel.json` files (root and `frontend/`) and set
    `VITE_WS_URL`.
 5. **Backups.** Schedule them: [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md).
 6. **Check.** Register, make a payment, then run `GET /api/admin/ledger/verify`. Confirm that the

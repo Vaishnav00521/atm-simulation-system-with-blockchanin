@@ -1,13 +1,13 @@
 version: 2
 updates:
   - package-ecosystem: maven
-    directory: /
+    directory: /backend
     schedule: { interval: weekly }
   - package-ecosystem: npm
     directories: ["/"]
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: ["/", "/atm-global-frontend"]
+    directories: ["/backend", "/frontend"]
     schedule: { interval: monthly }
   - package-ecosystem: github-actions
     directory: /

@@ -1,7 +1,7 @@
 # Instructions for AI coding agents
 
-Global ATM is a demonstration bank with **simulated money**: a Spring Boot API (Java 21) in `src/`,
-a React app in `atm-global-frontend/`, PostgreSQL underneath. There is no blockchain, although the
+Global ATM is a demonstration bank with **simulated money**: a Spring Boot API (Java 21) in
+`backend/`, a React app in `frontend/`, PostgreSQL underneath. There is no blockchain, although the
 Java package is still `com.global.atm_blockchain`.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing code.
@@ -30,12 +30,12 @@ If a request is unclear or disagrees with the code, ask. Do not guess.
 ## Commands
 
 ```bash
-./mvnw verify                                   # API tests (Docker must be running)
-./mvnw test -Dtest=LedgerChainTest              # one class
-npm run lint --workspace=atm-global-frontend
+(cd backend && ./mvnw verify)                   # API tests (Docker must be running)
+(cd backend && ./mvnw test -Dtest=LedgerChainTest)   # one class
+npm run lint --workspace=frontend
 npm run build
-./mvnw package -DskipTests                      # needed before browser tests
-cd atm-global-frontend && npm run test:e2e      # ports 8081 and 5173 must be free
+(cd backend && ./mvnw package -DskipTests)      # needed before browser tests
+cd frontend && npm run test:e2e                 # ports 8081 and 5173 must be free
 docker compose up --build                       # whole app on http://localhost:5173
 ```
 
@@ -43,16 +43,18 @@ Windows: `mvnw.cmd`.
 
 ## Where things are
 
+Java paths are under `backend/src/main/java/com/global/atm_blockchain/`; one package per feature.
+
 | Task | Start at |
 | --- | --- |
 | Payments | `payment/PaymentService.java` |
 | Ledger and verification | `ledger/` |
 | Sign-in, approvals, rate limits | `auth/` |
 | Who may call what | `config/SecurityConfig.java` |
-| Schema | `src/main/resources/db/migration/` |
-| Web requests and token refresh | `atm-global-frontend/src/api/` |
-| Screens | `atm-global-frontend/src/pages/` |
-| Settings | `application.properties`, `.env.example` |
+| Schema | `backend/src/main/resources/db/migration/` |
+| Web requests and token refresh | `frontend/src/api/` |
+| Screens | `frontend/src/pages/` |
+| Settings | `backend/src/main/resources/application.properties`, `.env.example` |
 
 ## Conventions
 

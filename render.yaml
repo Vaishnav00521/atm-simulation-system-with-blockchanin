@@ -5,14 +5,15 @@ services:
   - type: web
     name: global-atm-backend
     runtime: docker
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     healthCheckPath: /
     # Keep it to one instance: rate limits and pending challenges are held in memory
     envVars:
       # demo: play money and free deposits. Without it nobody can fund an account.
       - key: SPRING_PROFILES_ACTIVE
         value: prod,demo
-      # PostgreSQL. Run db/init/01-app-user.sql once, as the owner, before the first start.
+      # PostgreSQL. Run backend/db/init/01-app-user.sql once, as the owner, before the first start.
       # DB_URL looks like jdbc:postgresql://<host>/<database>?sslmode=verify-full
       - key: DB_URL
         sync: false

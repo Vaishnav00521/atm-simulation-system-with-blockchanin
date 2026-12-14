@@ -34,49 +34,61 @@ on Vercel the browser connects to the API directly.
 
 ## Repository layout
 
-| Path | Contents |
-| --- | --- |
-| `src/main/java/com/global/atm_blockchain/` | The API |
-| `src/main/resources/` | Settings per profile, assistant messages, migrations in `db/migration/` |
-| `src/test/` | API tests |
-| `atm-global-frontend/` | The web app; browser tests in `e2e/` |
-| `db/init/` | Creates the application's database account |
-| `scripts/` | Encrypted backup and restore |
-| `loadtest/` | k6 staging test and an older generator |
-| `docs/` | This documentation |
+```text
+atm-blockchain/
+├── backend/                 Spring Boot API
+│   ├── src/main/java/…      code, one package per feature
+│   ├── src/main/resources/  settings, assistant messages, migrations (db/migration/)
+│   ├── src/test/            API tests, in the same feature packages
+│   ├── db/init/             creates the application's database account
+│   ├── Dockerfile
+│   └── pom.xml, mvnw
+├── frontend/                React web app
+│   ├── src/                 api, components, context, hooks, i18n, lib, pages
+│   ├── e2e/                 browser tests
+│   └── Dockerfile, nginx.conf
+├── docs/                    documentation
+├── loadtest/                k6 test for a staging copy
+├── scripts/                 encrypted backup and restore
+├── docker-compose.yml       the whole application on one machine
+└── .env.example             settings; copy to .env
+```
 
 The Java package is still called `atm_blockchain`; there is no blockchain code left in it.
 
 ## Server packages
 
+Under `backend/src/main/java/com/global/atm_blockchain/`, one package per feature. Each holds its
+endpoints, logic, entities and data access together.
+
 | Package | Responsibility |
 | --- | --- |
-| `controller` | HTTP endpoints. Read the user from the signed-in principal, validate, delegate |
-| `dto` | Request and response shapes |
-| `payment` | `PaymentService`, **the only code that changes balances**, and the limits |
-| `ledger` | Writing the hash chain, verifying it, checkpoints, setup checks |
-| `account` | Accounts, money rules, registration |
+| `account` | Users, accounts, money rules, registration, limits and dashboard figures |
 | `auth` | Sessions, tokens, passkeys, TOTP, approvals, rate limits, known devices |
-| `security` | Audit log and column encryption |
+| `payment` | `PaymentService`, **the only code that changes balances**, and transaction history |
+| `schedule` | Scheduled payments |
+| `ledger` | Writing the hash chain, verifying it, checkpoints, setup checks |
 | `fraud` | Alerts |
+| `audit` | Audit log |
+| `crypto` | Column encryption |
 | `assistant` | Lisa and the model client |
 | `realtime` | WebSocket configuration and balance change messages |
-| `service` | Scheduled payments, PDF receipts, TOTP |
-| `export` | CSV statement |
+| `export` | CSV statement and PDF receipt |
+| `admin` | Administrator endpoints |
 | `config` | Security filters, CORS, HTTPS, request size, typed settings |
-| `common` | Error format, request ids, the visitor's address |
-| `model`, `repository`, `exception` | Entities, data access, errors |
+| `common` | Errors, paging, request ids, the visitor's address, health |
 
 ## Web app structure
 
-| Path under `atm-global-frontend/src/` | Responsibility |
+| Path under `frontend/src/` | Responsibility |
 | --- | --- |
 | `api/` | axios client, token refresh, queries, error text, downloads |
-| `auth/` | Who is signed in |
+| `context/` | Who is signed in, display preferences |
 | `pages/` | One file per route |
-| `components/`, `components/security/` | Panels and dialogs |
+| `components/` | Panels and dialogs: `assistant`, `layout`, `payments`, `security`, `session` |
 | `hooks/` | Approval, passkeys, idle timeout, privacy shield, live updates |
-| `locales/` | Translations |
+| `i18n/` | Language setup and translations |
+| `lib/` | Formatting amounts and times |
 
 Server data is held by TanStack Query. The access token is held in memory only.
 

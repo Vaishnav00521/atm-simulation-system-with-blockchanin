@@ -33,11 +33,11 @@ SQL logging: `LOGGING_LEVEL_ORG_HIBERNATE_SQL=DEBUG`.
 ## Build problems
 
 - **`Unresolved compilation problems` at run time.** An editor's compiler left broken classes in
-  `target/`. Run `./mvnw clean package`.
+  `backend/target/`. In `backend/`, run `./mvnw clean package`.
 - **Tests cannot start a container.** Docker is not running.
 - **Browser tests fail to start.** Ports 8081 or 5173 are in use (often an old `node` or `java`
   process, or the Compose stack), or the jar was not built.
-- **Browser tests show old behaviour.** Rebuild: `./mvnw package -DskipTests`.
+- **Browser tests show old behaviour.** Rebuild in `backend/`: `./mvnw package -DskipTests`.
 
 ## Sign-in problems
 

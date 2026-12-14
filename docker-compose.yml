@@ -13,7 +13,7 @@ services:
     environment:
       POSTGRES_DB: atm
       # Owns the tables and runs the migrations. The API signs in as atm_app, which
-      # db/init creates and which cannot change the ledger.
+      # backend/db/init creates and which cannot change the ledger.
       POSTGRES_USER: atm_owner
       POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
       APP_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
@@ -21,7 +21,7 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
       # Run only when the database is first created
-      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./backend/db/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     healthcheck:
@@ -32,7 +32,7 @@ services:
       retries: 30
 
   backend:
-    build: .
+    build: ./backend
     ulimits:
       nofile: 131072
     ports:
@@ -77,7 +77,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: atm-global-frontend/Dockerfile
+      dockerfile: frontend/Dockerfile
       args:
         VITE_CASHFLOW_URL: ${VITE_CASHFLOW_URL:-}
     ports:
