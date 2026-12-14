@@ -1,0 +1,210 @@
+# Database
+
+PostgreSQL 17. Flyway owns the schema; Hibernate only checks that the entities match it
+(`ddl-auto=validate`).
+
+## Accounts
+
+| Database account | Used by | May |
+| --- | --- | --- |
+| Owner (`atm_owner`) | Flyway migrations, backups | Everything |
+| Application (`atm_app`) | The running API | Only what the grants below allow |
+
+[db/init/01-app-user.sql](../db/init/01-app-user.sql) creates the application account. In
+production the API refuses to start if its account can change the ledger, transactions or audit log.
+
+## Migrations
+
+| File in [db/migration](../src/main/resources/db/migration/) | Adds |
+| --- | --- |
+| `V1__ledger_schema.sql` | Users, accounts, transactions, ledger, idempotency keys, audit log, sessions, passkeys, recovery codes, standing orders, fraud alerts, triggers, grants |
+| `V2__payment_approvals.sql` | `payment_approvals`, and `scheduled_transactions.approval_id` |
+| `V3__fraud_and_devices.sql` | `known_devices`, and narrower rights on `fraud_alerts` |
+
+**Never edit a migration that has been applied.** Add the next number. A new table needs its own
+`grant` to `${appUser}`, or the API cannot use it.
+
+## Relationships
+
+```
+roles ──< users ──< accounts ──< ledger_entries >── transactions
+            │                                          ▲
+            ├──< idempotency_keys ─────────────────────┤
+            ├──< payment_approvals ────────────────────┤
+            ├──< fraud_alerts ─────────────────────────┘
+            ├──< refresh_tokens
+            ├──< passkeys
+            ├──< totp_recovery_codes
+            ├──< known_devices
+            └──< scheduled_transactions ──> payment_approvals
+
+audit_log     (keyed by username, not by id)
+ledger_head   (one row: the end of the hash chain)
+```
+
+## Tables
+
+### `roles`
+`name` varchar(16), primary key. Holds `USER` and `ADMIN`.
+
+### `users`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint | identity |
+| `username` | varchar(255) | unique on `lower(username)` |
+| `password` | varchar(255) | BCrypt hash |
+| `role` | varchar(16) | references `roles`, default `USER` |
+| `account_number` | varchar(500) | encrypted |
+| `kyc_verified` | boolean | set at registration; no real check |
+| `anti_phishing_phrase` | varchar(255) | shown before the password |
+| `totp_secret` | varchar(500) | encrypted |
+| `totp_enabled` | boolean | |
+| `totp_last_step` | bigint | so that each code works once |
+| `webauthn_user_handle` | bytea | unique |
+
+### `accounts`
+`id`, `user_id` (references `users`), `code` varchar(32), `currency` varchar(3),
+`balance` numeric(19,2).
+
+A row is either a **customer account** (`user_id` and `balance` set, balance never negative) or a
+**bank account** (`code` set, no balance). The bank accounts are `CASH` (the other side of deposits
+and withdrawals) and `OPENING` (the source of starting balances). One account per user.
+
+### `transactions` (append-only)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint | identity |
+| `reference_id` | varchar(64) | unique, `TXN-` and 32 hex characters |
+| `type` | varchar(16) | `OPENING`, `DEPOSIT`, `WITHDRAW`, `TRANSFER` |
+| `currency` | varchar(3) | |
+| `amount` | numeric(19,2) | above zero |
+| `status` | varchar(16) | always `SUCCESS`; refused attempts are only in the audit log |
+| `payer_id` | bigint | null for money from the bank |
+| `payee_id` | bigint | null for money to the bank |
+| `created_at` | timestamptz(6) | |
+
+A check keeps the parties consistent with the type, and a transfer to oneself is impossible.
+
+### `ledger_entries` (append-only)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `seq` | bigint | primary key, position in the chain |
+| `transaction_id` | bigint | references `transactions` |
+| `account_id` | bigint | references `accounts` |
+| `amount` | numeric(19,2) | signed, never zero |
+| `balance_after` | numeric(19,2) | customer side only, never negative |
+| `created_at` | timestamptz(6) | |
+| `prev_hash` | varchar(64) | hash of entry `seq - 1` |
+| `hash` | varchar(64) | unique |
+
+At most one row per transaction and account. The deferred trigger `ledger_entries_balance`
+refuses a commit where a transaction's rows do not add to zero.
+
+### `ledger_head`
+One row (`id` = 1): `last_seq`, `last_hash`. Starts at 0 and 64 zeros. Locked while appending.
+
+### `idempotency_keys`
+Primary key `(user_id, idempotency_key)`; `request_hash`, `transaction_id`, `created_at`.
+
+### `payment_approvals`
+
+| Column | Notes |
+| --- | --- |
+| `id` | uuid |
+| `user_id` | |
+| `action` | `WITHDRAW`, `TRANSFER`, `SCHEDULE_WITHDRAW`, `SCHEDULE_TRANSFER`, `CHANGE_SECURITY` |
+| `amount` | required except for `CHANGE_SECURITY` |
+| `recipient`, `cron_expression` | part of what was approved |
+| `method` | `PASSKEY` or `TOTP` |
+| `created_at`, `expires_at` | |
+| `used_at`, `transaction_id` | the only columns the application may update |
+
+### `audit_log` (append-only)
+`id`, `username`, `action`, `detail` varchar(255), `ip_address`, `outcome`, `created_at`.
+Index on `(username, created_at)`.
+
+### `refresh_tokens`
+One row per signed-in browser: `id` (session id), `user_id`, `token_hash`, `previous_hash`,
+`rotated_at`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`, `ip_address`, `user_agent`.
+Only hashes of tokens are stored.
+
+### `passkeys`
+`id`, `user_id`, `credential_id` (unique), `public_key`, `sign_count`, `label`, `created_at`,
+`last_used_at`.
+
+### `totp_recovery_codes`
+`id`, `user_id`, `code_hash`, `used_at`. Unique on `(user_id, code_hash)`.
+
+### `scheduled_transactions`
+`id`, `user_id`, `type`, `currency`, `amount`, `target_address` (recipient's username),
+`cron_expression`, `next_execution_time`, `active`, `approval_id`.
+
+### `known_devices`
+`id`, `user_id`, `device_hash`, `user_agent`, `first_seen_at`, `last_seen_at`.
+Unique on `(user_id, device_hash)`.
+
+### `fraud_alerts`
+`id`, `user_id`, `kind` (`LARGE_AMOUNT`, `NEW_DEVICE`, `REPEATED_FAILURES`), `detail`,
+`transaction_id`, `created_at`, `acknowledged_at`.
+
+## What the application account may do
+
+| Tables | Select | Insert | Update | Delete |
+| --- | :---: | :---: | :---: | :---: |
+| `roles` | yes | | | |
+| `users`, `idempotency_keys`, `scheduled_transactions` | yes | yes | yes | |
+| `accounts` | yes | yes | `balance` only | |
+| `transactions`, `ledger_entries`, `audit_log` | yes | yes | | |
+| `ledger_head` | yes | | yes | |
+| `payment_approvals` | yes | yes | `used_at`, `transaction_id` | yes |
+| `fraud_alerts` | yes | yes | `acknowledged_at` | |
+| `refresh_tokens`, `passkeys`, `totp_recovery_codes`, `known_devices` | yes | yes | yes | yes |
+
+## The ledger hash
+
+The hash of an entry is SHA-256 over these lines, in this order:
+
+```
+v1
+seq
+transaction id
+reference
+type
+payer id, or -
+payee id, or -
+account id
+currency
+amount, 2 decimal places
+balance after, or -
+created at, UTC, yyyy-MM-ddTHH:mm:ss.SSSSSSZ
+previous hash
+```
+
+Verification reads everything in one consistent snapshot and reports missing or changed entries,
+breaks in the chain, a mismatch with the checkpoint file, a head that does not match, unbalanced
+transactions and balances that differ from their entries. Run it with
+`GET /api/admin/ledger/verify`.
+
+## Encrypted columns
+
+`account_number` and `totp_secret` are stored as `v<key version>:` followed by the Base64 of the
+IV, ciphertext and tag (AES-256-GCM). Changing the key is described in
+[SETUP.md](SETUP.md#changing-the-encryption-key).
+
+## Working with the database
+
+```bash
+docker compose exec db psql -U atm_owner -d atm        # as the owner
+```
+
+```sql
+select version, description, success from flyway_schema_history;
+select a.user_id, a.balance from accounts a where a.user_id is not null;
+select * from ledger_head;
+```
+
+Connections: the pool size is `DB_POOL_SIZE` (10; Compose uses 40). Compose runs PostgreSQL with
+`max_connections=200`. Backups are covered in [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md).
