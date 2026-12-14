@@ -3,6 +3,7 @@
     "dashboard": "首页",
     "schedules": "定期付款",
     "activity": "账户动态",
+    "alerts": "提醒",
     "settings": "设置",
     "signOut": "退出登录",
     "menu": "主菜单",
@@ -12,7 +13,7 @@
     "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额一起发送给 Google Gemini。请勿输入密码或个人信息。",
     "open": "咨询 Lisa",
     "role": "银行助手",
-    "welcome": "您好，我是 Lisa。您可以查询余额或交易记录，或让我准备一笔付款。每笔付款都需要您确认后才会执行。",
+    "welcome": "您好，我是 Lisa。您可以询问余额或交易记录。我只能查询：如需转动资金，请使用控制面板中的“Move money”。",
     "placeholder": "输入消息…",
     "send": "发送",
     "close": "关闭",
@@ -20,21 +21,7 @@
     "stopVoice": "停止聆听",
     "thinking": "思考中…",
     "askBalance": "余额",
-    "askHistory": "交易记录",
-    "askWithdraw": "withdraw 500"
-  },
-  "confirm": {
-    "title": "确认付款",
-    "action": "操作",
-    "amount": "金额",
-    "to": "收款人",
-    "confirm": "确认",
-    "cancel": "取消",
-    "done": "已完成。参考号 {{reference}}。",
-    "cancelled": "已取消，没有任何资金变动。",
-    "deposit": "存款",
-    "withdraw": "取款",
-    "transfer": "转账"
+    "askHistory": "交易记录"
   },
   "businessApp": {
     "title": "企业用户：按时收款",

@@ -46,11 +46,30 @@ export const useActivity = ({ page, size, action }) =>
     placeholderData: keepPreviousData,
   });
 
+/** Payments the bank refused. They moved nothing. */
+export const useFailedPayments = ({ page = 0, size = 10 }, enabled) =>
+  useQuery({
+    queryKey: ['transactions', 'failed', { page, size }],
+    queryFn: get('/api/transactions/failed', { page, size }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+
+/** The user's fraud alerts. Asked again now and then: a sign-in elsewhere sends no live update. */
+export const useAlerts = ({ page = 0, size = 20 } = {}, enabled = true) =>
+  useQuery({
+    queryKey: ['alerts', { page, size }],
+    queryFn: get('/api/alerts', { page, size }),
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+    enabled,
+  });
+
 export const useSchedules = () => useQuery({ queryKey: ['schedules'], queryFn: get('/api/schedules') });
 
 /** Refetches everything a payment changes. */
 export const refreshMoney = () =>
-  Promise.all(['balances', 'transactions']
+  Promise.all(['balances', 'transactions', 'alerts']
     .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
 /**

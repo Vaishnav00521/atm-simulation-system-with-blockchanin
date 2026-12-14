@@ -81,6 +81,25 @@ class FraudAlertTest extends ApiTestSupport {
     }
 
     @Test
+    void refusedPaymentsAreListedAsFailedForTheirOwnerOnly() throws Exception {
+        User user = newUser("10");
+        User other = newUser("0");
+        assertEquals(422, payment(user, "withdraw", newKey(), money("45")).getStatus());
+        assertEquals(200, payment(user, "withdraw", newKey(), money("1")).getStatus());
+
+        JsonNode failed = body(send(user, get("/api/transactions/failed")));
+
+        assertEquals(1, failed.get("totalElements").asInt(), failed.toString());
+        JsonNode first = failed.get("items").get(0);
+        assertEquals("WITHDRAW", first.get("type").asText());
+        assertEquals("FAILED", first.get("status").asText());
+        assertEquals("45 INR", first.get("request").asText());
+        assertEquals("Insufficient INR balance.", first.get("reason").asText());
+        assertFalse(first.get("timestamp").asText().isBlank());
+        assertEquals(0, body(send(other, get("/api/transactions/failed"))).get("totalElements").asInt());
+    }
+
+    @Test
     void anAlertIsSeenAndMarkedOnlyByItsOwner() throws Exception {
         User user = newUser("100000");
         User other = newUser("0");

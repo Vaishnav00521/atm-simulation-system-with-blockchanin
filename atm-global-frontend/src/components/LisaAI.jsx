@@ -4,7 +4,6 @@ import { Loader2, Mic, MicOff, Send, Sparkles, X } from 'lucide-react';
 import api from '../api/axiosClient';
 import { errorMessage } from '../api/errors';
 import { languageFor } from '../languages';
-import ConfirmPayment from './ConfirmPayment';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -17,7 +16,6 @@ const LisaAI = () => {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
-  const [proposal, setProposal] = useState(null);
   const recognition = useRef(null);
   const end = useRef(null);
   const nextId = useRef(0);
@@ -43,7 +41,6 @@ const LisaAI = () => {
       // Never cached: balances change
       const { data } = await api.post('/api/ai/chat', { message: text.trim(), language: language.code });
       add('lisa', data.reply);
-      if (data.proposal) setProposal({ ...data.proposal, id: nextId.current });
     } catch (error) {
       add('error', errorMessage(error));
     } finally {
@@ -91,7 +88,7 @@ const LisaAI = () => {
         <p className="max-w-[85%] p-3 rounded-2xl text-sm bg-zinc-900 border border-zinc-800 text-zinc-300">{t('assistant.welcome')}</p>
         {messages.length === 0 && (
           <div className="flex flex-wrap gap-2">
-            {['askBalance', 'askHistory', 'askWithdraw'].map((key) => (
+            {['askBalance', 'askHistory'].map((key) => (
               <button key={key} type="button" onClick={() => ask(t(`assistant.${key}`))} className="px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-300 hover:border-emerald-500/50">
                 {t(`assistant.${key}`)}
               </button>
@@ -123,15 +120,6 @@ const LisaAI = () => {
         </button>
       </form>
       <p className="px-4 pb-3 text-[11px] leading-snug text-zinc-500">{t('assistant.privacy')}</p>
-
-      {proposal && (
-        <ConfirmPayment
-          key={proposal.id}
-          proposal={proposal}
-          onDone={(transaction) => { setProposal(null); add('lisa', t('confirm.done', { reference: transaction.reference })); }}
-          onCancel={() => { setProposal(null); add('lisa', t('confirm.cancelled')); }}
-        />
-      )}
     </section>
   );
 };

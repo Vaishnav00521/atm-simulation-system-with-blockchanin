@@ -4,7 +4,9 @@ const IDLE_MS = 5 * 60_000;
 const WARNING_MS = 10_000;
 // Shared between tabs, so that a quiet tab does not sign out someone working in another
 const ACTIVITY_KEY = 'atm_last_activity';
-const EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+const EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'touchmove', 'wheel', 'scroll'];
+// Capture, because a panel that scrolls does not pass its scroll events up to the window
+const LISTEN = { capture: true, passive: true };
 
 /**
  * Calls onTimeout after five minutes without input, warning for the last ten seconds.
@@ -29,7 +31,7 @@ export const useIdleTimeout = (enabled, onTimeout) => {
 
     lastWrite.current = 0;
     resetTimer();
-    EVENTS.forEach((e) => window.addEventListener(e, resetTimer, { passive: true }));
+    EVENTS.forEach((e) => window.addEventListener(e, resetTimer, LISTEN));
 
     const tick = setInterval(() => {
       const idle = Date.now() - Number(localStorage.getItem(ACTIVITY_KEY) || 0);
@@ -44,7 +46,7 @@ export const useIdleTimeout = (enabled, onTimeout) => {
 
     return () => {
       clearInterval(tick);
-      EVENTS.forEach((e) => window.removeEventListener(e, resetTimer));
+      EVENTS.forEach((e) => window.removeEventListener(e, resetTimer, LISTEN));
     };
   }, [enabled, onTimeout, resetTimer]);
 

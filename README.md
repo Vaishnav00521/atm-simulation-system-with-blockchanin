@@ -90,7 +90,7 @@ Settings are environment variables. With the `local` profile the API also reads 
 | `ADMIN_USERNAME` | no | The administrator's account. Register it first, then set this and restart |
 | `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PARTITIONED` | no | Default `Strict` and `false`, right when `/api` is forwarded as below |
 | `TRUSTED_PROXIES` | no | Proxies whose `X-Forwarded-For` header is believed |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | Lets the assistant answer free-form questions |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | Lets the assistant answer free-form questions. Default model `gemini-3.8-flash` |
 | `VITE_WS_URL` | for your own deployment | Address of the live-update socket (`wss://<api>/ws`), set when the web app is built |
 | `VITE_CASHFLOW_URL` | no | Address of the separate [business app](docs/LINKING_PLAN.md). When set at build time, the sign-in page and menu link to it |
 
@@ -153,14 +153,15 @@ same way: the old characters go in `VAULT_AES_KEY_PREVIOUS`, and the version sta
   session. The screen locks after five idle minutes.
 - Sign-in, password and code, payment and assistant requests are rate limited.
 - **Fraud alerts** are raised for large payments, a sign-in from a new browser and repeated
-  refusals (`GET /api/alerts`). They inform; limits and approvals are what block.
+  refusals, on the Alerts screen. They inform; limits and approvals are what block.
 - Money out is capped per 24 hours and per week (INR 50,000 and 2,00,000 by default), checked
   inside the same database transaction that moves the money.
 - Account numbers and TOTP secrets are encrypted in the database with AES-256-GCM, each value
   marked with the version of its key.
 - Sign-ins, failures, payments and changes to settings are written to an audit log that the
   application can add to but not change. Each user can read their own.
-- The assistant cannot move money. It only fills in a payment, which you then confirm.
+- The assistant is read-only: it is given no tools, cannot prepare or make a payment, and
+  is told only the signed-in user's balance. The key is sent in a header.
 - The API and the web app both send a Content Security Policy. In production the API refuses
   plain HTTP, and the web host sends HSTS and the other headers in [vercel.json](vercel.json).
 - No secrets are kept in the source; CI scans for them.

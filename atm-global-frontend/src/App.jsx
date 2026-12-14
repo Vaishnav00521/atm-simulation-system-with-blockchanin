@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { 
   LogOut, LayoutDashboard,
-  Settings as SettingsIcon, Menu, X, ShieldCheck, Eye, EyeOff, Globe, ClipboardList
+  Settings as SettingsIcon, Menu, X, ShieldCheck, Eye, EyeOff, Globe, ClipboardList, Bell
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import IdleCountdownModal from './components/IdleCountdownModal';
 import LanguageSelector from './components/LanguageSelector';
 import { useIdleTimeout } from './hooks/useIdleTimeout';
 import { useLiveUpdates } from './hooks/useLiveUpdates';
+import { useAlerts } from './api/queries';
 import { useAuth } from './auth/context';
 import { GlobalContext, useGlobal } from './global';
 
@@ -22,6 +23,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Settings = lazy(() => import('./pages/Settings'));
 const AccountActivity = lazy(() => import('./pages/AccountActivity'));
+const Alerts = lazy(() => import('./pages/Alerts'));
 const ScheduledTransactions = lazy(() => import('./pages/ScheduledTransactions'));
 const LisaAI = lazy(() => import('./components/LisaAI'));
 
@@ -41,8 +43,9 @@ const ProtectedRoute = ({ children }) => {
 const Sidebar = ({ isOpen, setIsOpen }) => {
   const { privacyMode, setPrivacyMode } = useGlobal();
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, isAuthenticated } = useAuth();
   const { t } = useTranslation();
+  const unseen = useAlerts({}, isAuthenticated).data?.unacknowledged ?? 0;
   const currentUsername = user?.username || 'Guest';
   
   const displayUsername = privacyMode && currentUsername.length > 2 
@@ -55,6 +58,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     { path: '/dashboard', icon: <LayoutDashboard size={20} />, label: t('nav.dashboard') },
     { path: '/schedules', icon: <Globe size={20} />, label: t('nav.schedules') },
     { path: '/activity', icon: <ClipboardList size={20} />, label: t('nav.activity') },
+    { path: '/alerts', icon: <Bell size={20} />, label: t('nav.alerts'), badge: unseen },
   ];
 
   return (
@@ -78,6 +82,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
           {navItems.map((item) => (
             <Link key={item.path} to={item.path} onClick={() => setIsOpen(false)} className={`flex items-center gap-4 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${location.pathname === item.path ? 'bg-emerald-500/10 text-emerald-400 border-l-2 border-emerald-500 shadow-inner' : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'}`}>
               {item.icon} {item.label}
+              {item.badge > 0 && <span className="ml-auto min-w-5 px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-xs font-black text-center" aria-label={`${item.badge} not yet seen`}>{item.badge}</span>}
             </Link>
           ))}
           <div className="pt-2"><BusinessAppLink /></div>
@@ -145,6 +150,7 @@ const App = () => {
                 <Route path="/schedules" element={<ProtectedRoute><ScheduledTransactions /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/activity" element={<ProtectedRoute><AccountActivity /></ProtectedRoute>} />
+                <Route path="/alerts" element={<ProtectedRoute><Alerts /></ProtectedRoute>} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
               </Suspense>

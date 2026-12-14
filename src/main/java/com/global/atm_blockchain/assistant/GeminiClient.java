@@ -18,21 +18,6 @@ import java.util.Map;
 @Component
 public class GeminiClient implements LlmClient {
 
-    static final String PROPOSE = "propose_payment";
-
-    private static final Map<String, Object> PROPOSE_DECLARATION = Map.of(
-            "name", PROPOSE,
-            "description", "Show the user a payment for them to confirm or cancel. It does not move money. "
-                    + "Call it only when the user clearly asks to deposit, withdraw or send money.",
-            "parameters", Map.of(
-                    "type", "object",
-                    "properties", Map.of(
-                            "action", Map.of("type", "string", "enum", List.of("deposit", "withdraw", "transfer")),
-                            "amount", Map.of("type", "string", "description", "Positive decimal number, e.g. 12.50"),
-                            "target", Map.of("type", "string", "description",
-                                    "Recipient's username, only for a transfer")),
-                    "required", List.of("action", "amount")));
-
     private final AiProperties properties;
     private final ObjectMapper json;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -48,15 +33,14 @@ public class GeminiClient implements LlmClient {
     }
 
     @Override
-    public Answer ask(String instructions, String message) {
+    public String ask(String instructions, String message) {
         if (!configured()) {
             throw new LlmUnavailableException("GEMINI_API_KEY is not set");
         }
         try {
             String body = json.writeValueAsString(Map.of(
                     "systemInstruction", Map.of("parts", List.of(Map.of("text", instructions))),
-                    "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", message)))),
-                    "tools", List.of(Map.of("functionDeclarations", List.of(PROPOSE_DECLARATION)))));
+                    "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", message))))));
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(properties.baseUrl() + "/v1beta/models/" + properties.model()
                             + ":generateContent"))
@@ -78,22 +62,16 @@ public class GeminiClient implements LlmClient {
         }
     }
 
-    private static Answer read(JsonNode response) {
+    private static String read(JsonNode response) {
         StringBuilder text = new StringBuilder();
-        Suggestion suggestion = null;
         for (JsonNode part : response.path("candidates").path(0).path("content").path("parts")) {
-            JsonNode call = part.path("functionCall");
-            if (PROPOSE.equals(call.path("name").asText())) {
-                JsonNode args = call.path("args");
-                suggestion = new Suggestion(args.path("action").asText(null), args.path("amount").asText(null),
-                        args.path("target").asText(null));
-            } else if (part.has("text") && !part.path("thought").asBoolean()) {
+            if (part.has("text") && !part.path("thought").asBoolean()) {
                 text.append(part.path("text").asText());
             }
         }
-        if (suggestion == null && text.isEmpty()) {
+        if (text.toString().isBlank()) {
             throw new LlmUnavailableException("The model returned nothing");
         }
-        return new Answer(text.toString().strip(), suggestion);
+        return text.toString().strip();
     }
 }

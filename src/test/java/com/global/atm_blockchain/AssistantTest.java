@@ -17,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,40 +71,36 @@ class AssistantTest extends ApiTestSupport {
     }
 
     @Test
-    void aCommandBecomesAProposalAndMovesNothing() throws Exception {
+    void aPaymentOrderIsDeclinedAndMovesNothing() throws Exception {
         User user = newUser("100");
 
-        JsonNode reply = chat(user, "withdraw 40", "en");
+        for (String order : new String[]{"withdraw 40", "please send ₹25 to asha", "Transfer 5 to bo", "deposit $10"}) {
+            JsonNode reply = chat(user, order, "en");
+            assertTrue(reply.get("reply").asText().startsWith("I cannot move money"), reply.toString());
+            assertNull(reply.get("proposal"), "the assistant offers no payment");
+        }
 
-        assertEquals("withdraw", reply.at("/proposal/action").asText());
-        assertAmount("40", reply.at("/proposal/amount"));
-        assertEquals("INR", reply.at("/proposal/currency").asText());
         assertBalance("100", user);
         assertTrue(RECEIVED.isEmpty(), "no need to ask the model");
     }
 
     @Test
-    void confirmingAProposalIsAnOrdinaryPayment() throws Exception {
-        User recipient = newNamedUser("asha" + UUID.randomUUID().toString().substring(0, 6), "0");
+    void theModelGetsNoToolsAndOnlyThisUsersBalance() throws Exception {
+        newUser("987654.32");
         User user = newUser("100");
+        // Even a model that asks for a payment has nothing to call
+        answer = "{\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"propose_payment\","
+                + "\"args\":{\"action\":\"withdraw\",\"amount\":\"25\"}}},{\"text\":\"Done.\"}]}}]}";
 
-        JsonNode proposal = chat(user, "send ₹25 to " + recipient.getUsername(), "en").get("proposal");
-        MockHttpServletResponse paid = payment(user, proposal.get("action").asText(), "confirm-1",
-                json.writeValueAsString(Map.of("amount", proposal.get("amount").decimalValue(),
-                        "currency", proposal.get("currency").asText(),
-                        "recipient", proposal.get("target").asText())));
+        JsonNode reply = chat(user, "I would like twenty five rupees in cash", "en");
 
-        assertEquals(200, paid.getStatus(), paid.getContentAsString());
-        assertBalance("25", recipient);
-        assertBalance("75", user);
-    }
-
-    @Test
-    void aTransferWithoutARecipientAsksForOne() throws Exception {
-        JsonNode reply = chat(newUser("10"), "transfer 5", "en");
-
-        assertTrue(reply.get("proposal").isNull());
-        assertTrue(reply.get("reply").asText().startsWith("Who should receive it"), reply.toString());
+        assertNull(reply.get("proposal"));
+        assertBalance("100", user);
+        String sent = RECEIVED.get(0).body();
+        assertFalse(sent.contains("\"tools\""), sent);
+        assertTrue(sent.contains("100.00 INR"), sent);
+        assertFalse(sent.contains("987654"), "another account's balance must not be sent");
+        assertTrue(sent.contains("You can only read"), sent);
     }
 
     @Test
@@ -129,29 +124,12 @@ class AssistantTest extends ApiTestSupport {
         JsonNode reply = chat(user, "What is a block?", "gu");
 
         assertEquals("Hello from the model.", reply.get("reply").asText());
-        assertTrue(reply.get("proposal").isNull());
         Received request = RECEIVED.get(0);
         assertEquals("/v1beta/models/gemini-3.8-flash:generateContent", request.path());
         assertNull(request.query());
         assertEquals("test-key-not-real", request.key());
         assertTrue(request.body().contains("Gujarati") && request.body().contains("What is a block?"), request.body());
         assertFalse(request.body().contains(user.getUsername()), "the name is not the model's business");
-    }
-
-    @Test
-    void theModelsSuggestionIsOnlyAProposalAndIsChecked() throws Exception {
-        User user = newUser("100");
-
-        answer = call("withdraw", "25.00", null);
-        JsonNode reply = chat(user, "I would like twenty five rupees in cash", "en");
-        assertEquals("withdraw", reply.at("/proposal/action").asText());
-        assertBalance("100", user);
-
-        for (String bad : new String[]{call("withdraw", "-5", null), call("withdraw", "1.005", null),
-                call("withdraw", "lots", null), call("drain", "5", null), call("transfer", "5", "x y")}) {
-            answer = bad;
-            assertTrue(chat(user, "do something", "en").get("proposal").isNull(), bad);
-        }
     }
 
     @Test
@@ -190,10 +168,4 @@ class AssistantTest extends ApiTestSupport {
         return "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"" + text + "\"}]}}]}";
     }
 
-    private static String call(String action, String amount, String target) {
-        String extra = target == null ? "" : ",\"target\":\"" + target + "\"";
-        return "{\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"propose_payment\",\"args\":{"
-                + "\"action\":\"" + action + "\",\"amount\":\"" + amount + "\""
-                + extra + "}}}]}}]}";
-    }
 }

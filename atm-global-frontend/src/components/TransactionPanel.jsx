@@ -72,7 +72,9 @@ const TransactionPanel = () => {
       setAmount('');
     } catch (error) {
       if (error.cancelled) return;
-      setOperation({ ...started, status: 'error', error: errorMessage(error) });
+      // With no answer, or a server error, it may or may not have been recorded
+      const answered = error.response?.status < 500;
+      setOperation({ ...started, status: answered ? 'error' : 'unknown', error: errorMessage(error) });
     }
     refreshMoney();
   };

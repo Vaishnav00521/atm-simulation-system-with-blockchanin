@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CalendarDays, Clock, RefreshCw, Server, Wallet } from 'lucide-react';
+import { CalendarDays, Clock, Landmark, RefreshCw, Server } from 'lucide-react';
 import { refreshMoney, useBalances, useLimits } from '../api/queries';
 import { useSecurityShield } from '../hooks/useSecurityShield';
 import { formatAmount } from '../format';
@@ -75,7 +75,7 @@ const Dashboard = () => {
         </header>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Stat title="Account balance" value={money(balances.data?.balance)} icon={<Wallet size={14} />} />
+          <Stat title="Account balance" value={money(balances.data?.balance)} icon={<Landmark size={14} />} />
           <Stat title="Left to withdraw today" value={money(left(usage?.dailyLimit, usage?.dailyUsed))} note="Withdrawals and transfers, last 24 hours" icon={<Clock size={14} />} />
           <Stat title="Left this week" value={money(left(usage?.weeklyLimit, usage?.weeklyUsed))} note="Last 7 days" icon={<CalendarDays size={14} />} />
         </div>

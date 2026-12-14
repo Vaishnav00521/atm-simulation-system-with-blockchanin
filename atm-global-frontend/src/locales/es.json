@@ -3,6 +3,7 @@
     "dashboard": "Inicio",
     "schedules": "Pagos programados",
     "activity": "Actividad de la cuenta",
+    "alerts": "Alertas",
     "settings": "Ajustes",
     "signOut": "Cerrar sesión",
     "menu": "Menú",
@@ -12,7 +13,7 @@
     "privacy": "Las preguntas que Lisa no puede responder sola pueden enviarse, junto con sus saldos, a Google Gemini. No escriba contraseñas ni datos personales.",
     "open": "Preguntar a Lisa",
     "role": "Asistente bancaria",
-    "welcome": "Hola, soy Lisa. Pregunte por su saldo o sus transacciones, o pídame preparar un pago. Usted confirma cada pago antes de que se haga.",
+    "welcome": "Hola, soy Lisa. Pregunte por su saldo o sus transacciones. Solo puedo consultar: para mover dinero, use «Move money» en el panel.",
     "placeholder": "Escriba un mensaje…",
     "send": "Enviar",
     "close": "Cerrar",
@@ -20,21 +21,7 @@
     "stopVoice": "Dejar de escuchar",
     "thinking": "Pensando…",
     "askBalance": "saldo",
-    "askHistory": "transacciones",
-    "askWithdraw": "withdraw 500"
-  },
-  "confirm": {
-    "title": "Confirmar pago",
-    "action": "Operación",
-    "amount": "Importe",
-    "to": "Para",
-    "confirm": "Confirmar",
-    "cancel": "Cancelar",
-    "done": "Hecho. Referencia {{reference}}.",
-    "cancelled": "Cancelado. No se movió nada.",
-    "deposit": "Depositar",
-    "withdraw": "Retirar",
-    "transfer": "Transferir"
+    "askHistory": "transacciones"
   },
   "businessApp": {
     "title": "Para empresas: cobre a tiempo",

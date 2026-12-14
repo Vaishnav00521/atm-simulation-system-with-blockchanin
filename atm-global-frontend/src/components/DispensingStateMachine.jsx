@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Banknote, CheckCircle2, Download, Loader2, XCircle } from 'lucide-react';
+import { Banknote, CheckCircle2, Clock, Download, Loader2, XCircle } from 'lucide-react';
 
 const DISPENSING_MS = 1500;
 
@@ -8,7 +8,8 @@ const DISPENSING_MS = 1500;
  * The ATM's progress overlay. It follows the real request: nothing is shown as done
  * until the server says so. Only the cash dispensing afterwards is for show.
  *
- * `status` is 'pending', 'done' or 'error'. Give it a new `key` for each operation.
+ * It says Processing, Success or Failed. `status` is 'pending', 'done', 'error', or 'unknown'
+ * when the bank has not answered, which stays Processing. Give it a new `key` for each operation.
  */
 const DispensingStateMachine = ({ title, amount, status, error, reference, dispenses, onClose, onReceipt }) => {
   const [dispensed, setDispensed] = useState(false);
@@ -20,17 +21,23 @@ const DispensingStateMachine = ({ title, amount, status, error, reference, dispe
   }, [status, dispenses]);
 
   const dispensing = status === 'done' && dispenses && !dispensed;
-  const finished = status === 'error' || (status === 'done' && !dispensing);
+  const finished = status === 'error' || status === 'unknown' || (status === 'done' && !dispensing);
 
   let view;
   if (status === 'error') {
-    view = { icon: <XCircle size={40} className="text-red-400" />, heading: 'Not completed', text: error };
+    view = { icon: <XCircle size={40} className="text-red-400" />, heading: 'Failed', text: error };
+  } else if (status === 'unknown') {
+    view = {
+      icon: <Clock size={40} className="text-amber-400" />,
+      heading: 'Processing',
+      text: 'The bank has not confirmed this yet. Check your history before trying again. Sending the same request again from this page will not pay twice.',
+    };
   } else if (status === 'pending') {
     view = { icon: <Loader2 size={40} className="text-blue-400 animate-spin" />, heading: 'Processing', text: 'Waiting for the bank to record it…' };
   } else if (dispensing) {
-    view = { icon: <Banknote size={40} className="text-emerald-400 animate-bounce" />, heading: 'Dispensing cash', text: 'Simulated: this is a demonstration ATM.' };
+    view = { icon: <Banknote size={40} className="text-emerald-400 animate-bounce" />, heading: 'Success', text: 'Dispensing cash. Simulated: this is a demonstration ATM.' };
   } else {
-    view = { icon: <CheckCircle2 size={40} className="text-emerald-400" />, heading: 'Transaction complete', text: reference };
+    view = { icon: <CheckCircle2 size={40} className="text-emerald-400" />, heading: 'Success', text: reference };
   }
 
   return (

@@ -66,12 +66,15 @@ class EncryptionKeyTest {
     @Test
     void aChangedValueIsNotRead() {
         ColumnKeys keys = keys(FIRST, 1, "");
-        String stored = keys.encrypt("secret");
-        char last = stored.charAt(stored.length() - 3);
-        String changed = stored.substring(0, stored.length() - 3) + (last == 'A' ? 'B' : 'A')
-                + stored.substring(stored.length() - 2);
+        byte[] payload = Base64.getDecoder().decode(keys.encrypt("secret").substring(3));
 
-        assertEquals(Optional.empty(), keys.read(changed));
+        // One bit anywhere: in the nonce, the ciphertext or the tag
+        for (int at = 0; at < payload.length; at++) {
+            byte[] changed = payload.clone();
+            changed[at] ^= 1;
+            assertEquals(Optional.empty(), keys.read("v1:" + Base64.getEncoder().encodeToString(changed)),
+                    "byte " + at);
+        }
     }
 
     @Test

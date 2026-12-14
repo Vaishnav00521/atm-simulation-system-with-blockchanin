@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import api from '../api/axiosClient';
 import { approvalHeader } from './useApproval';
+import { duringPasskeyPrompt } from './passkeyPrompt';
 
 const fromBase64Url = (value) => {
   const padding = '='.repeat((4 - (value.length % 4)) % 4);
@@ -58,14 +59,14 @@ export const useWebAuthn = () => {
   const registerPasskey = (password, label, withApproval) => run(async () => {
     const { data } = await withApproval({ type: 'CHANGE_SECURITY' }, (approvalId) =>
       api.post('/api/auth/webauthn/register/start', { password }, approvalHeader(approvalId)));
-    const credential = await navigator.credentials.create({
+    const credential = await duringPasskeyPrompt(() => navigator.credentials.create({
       publicKey: {
         ...data.publicKey,
         challenge: fromBase64Url(data.publicKey.challenge),
         user: { ...data.publicKey.user, id: fromBase64Url(data.publicKey.user.id) },
         excludeCredentials: withBuffers(data.publicKey.excludeCredentials),
       },
-    });
+    }));
     const finished = await api.post('/api/auth/webauthn/register/finish', {
       ceremonyId: data.ceremonyId,
       responseJson: serialise(credential, ['attestationObject', 'clientDataJSON']),
@@ -76,13 +77,13 @@ export const useWebAuthn = () => {
 
   const authenticateWithPasskey = (username) => run(async () => {
     const { data } = await api.post('/api/auth/webauthn/authenticate/start', { username });
-    const assertion = await navigator.credentials.get({
+    const assertion = await duringPasskeyPrompt(() => navigator.credentials.get({
       publicKey: {
         ...data.publicKey,
         challenge: fromBase64Url(data.publicKey.challenge),
         allowCredentials: withBuffers(data.publicKey.allowCredentials),
       },
-    });
+    }));
     const finished = await api.post('/api/auth/webauthn/authenticate/finish', {
       ceremonyId: data.ceremonyId,
       responseJson: serialise(assertion, ['authenticatorData', 'clientDataJSON', 'signature', 'userHandle']),
@@ -93,13 +94,13 @@ export const useWebAuthn = () => {
   /** Resolves to an approvalId for exactly these terms, or null. */
   const approveWithPasskey = (terms) => run(async () => {
     const { data } = await api.post('/api/approvals/passkey/start', terms);
-    const assertion = await navigator.credentials.get({
+    const assertion = await duringPasskeyPrompt(() => navigator.credentials.get({
       publicKey: {
         ...data.publicKey,
         challenge: fromBase64Url(data.publicKey.challenge),
         allowCredentials: withBuffers(data.publicKey.allowCredentials),
       },
-    });
+    }));
     const finished = await api.post('/api/approvals/passkey/finish', {
       ceremonyId: data.ceremonyId,
       responseJson: serialise(assertion, ['authenticatorData', 'clientDataJSON', 'signature', 'userHandle']),

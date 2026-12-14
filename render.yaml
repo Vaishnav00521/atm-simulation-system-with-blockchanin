@@ -37,6 +37,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
       # The same value as in the web host's settings: its /api rewrite proves itself with it
       - key: PROXY_SECRET
         sync: false
