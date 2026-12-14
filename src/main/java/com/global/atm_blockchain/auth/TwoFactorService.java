@@ -134,7 +134,8 @@ public class TwoFactorService {
         limits.confirmationSucceeded(user.getUsername());
     }
 
-    private void requireCodeOrRecoveryCode(User user, String code) {
+    @Transactional
+    public void requireCodeOrRecoveryCode(User user, String code) {
         limits.beginConfirmation(user.getUsername());
         if (!acceptCode(user, code) && !acceptRecoveryCode(user, code)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Invalid or already used code");

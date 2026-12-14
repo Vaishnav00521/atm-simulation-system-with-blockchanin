@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -33,14 +34,17 @@ public record ChainProperties(
         @DefaultValue("1m") Duration rebroadcastAfter,
         @DefaultValue("10m") Duration replaceAfter) {
 
-    private static final long MAINNET = 1;
+    // Anvil, Ganache, Sepolia, Holesky and Hoodi. The bank's money is made up, so it may never
+    // be paid out on a network where ether is worth something.
+    private static final Set<Long> TEST_NETWORKS = Set.of(31337L, 1337L, 11155111L, 17000L, 560048L);
     private static final Pattern ADDRESS = Pattern.compile("0x[0-9a-fA-F]{40}");
     private static final Pattern KEY = Pattern.compile("(0x)?[0-9a-fA-F]{64}");
 
     public ChainProperties {
         if (enabled) {
-            if (chainId == MAINNET) {
-                throw new IllegalStateException("Ethereum mainnet is not supported (app.chain.chain-id=1)");
+            if (!TEST_NETWORKS.contains(chainId)) {
+                throw new IllegalStateException("Only test networks are supported, not mainnet or "
+                        + "app.chain.chain-id=" + chainId);
             }
             if (!KEY.matcher(privateKey.strip()).matches()) {
                 throw new IllegalStateException("ETH_PRIVATE_KEY is not set or is not a private key, "

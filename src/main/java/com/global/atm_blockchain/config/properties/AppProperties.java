@@ -16,8 +16,12 @@ public record AppProperties(
     /** Frontends allowed to call the API and open the live-update socket. */
     public record Cors(@DefaultValue List<String> allowedOrigins) {}
 
-    /** demoBalances gives every new account money that is not backed by anything. */
-    public record Features(@DefaultValue("false") boolean demoBalances) {}
+    /**
+     * Both make money that is not backed by anything: demoBalances gives it to every new
+     * account, demoDeposits lets anyone add more by asking.
+     */
+    public record Features(@DefaultValue("false") boolean demoBalances,
+                           @DefaultValue("false") boolean demoDeposits) {}
 
     /** requireSecrets stops startup when a secret is missing instead of using a random one. */
     public record Security(@DefaultValue("false") boolean requireSecrets) {}

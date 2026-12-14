@@ -71,7 +71,7 @@ class RegistrationAndLoginTest extends AuthTestSupport {
         String name = newUsername();
         Browser browser = registered(name);
 
-        assertStatus(200, browser.send(put("/api/auth/anti-phishing").content("{\"phrase\":\"blue heron\"}")));
+        assertStatus(200, browser.send(put("/api/auth/anti-phishing").content("{\"phrase\":\"blue heron\",\"password\":\"" + PASSWORD + "\"}")));
 
         assertEquals("blue heron", phrase(name));
         assertEquals("blue heron", read(browser.login(name, PASSWORD)).get("antiPhishingPhrase").asText());

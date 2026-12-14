@@ -12,6 +12,7 @@
     "language": "Idioma"
   },
   "assistant": {
+    "privacy": "Las preguntas que Lisa no puede responder sola pueden enviarse, junto con sus saldos, a Google Gemini. No escriba contraseñas ni datos personales.",
     "open": "Preguntar a Lisa",
     "role": "Asistente bancaria",
     "welcome": "Hola, soy Lisa. Pregunte por su saldo o sus transacciones, o pídame preparar un pago. Usted confirma cada pago antes de que se haga.",

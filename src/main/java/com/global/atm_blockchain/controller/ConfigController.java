@@ -16,14 +16,14 @@ public class ConfigController {
     public record Chain(boolean enabled, long chainId, String networkName, String explorerUrl,
                         String contractAddress, BigDecimal maxWithdrawal) {}
 
-    public record Config(Chain chain, boolean demoBalances) {}
+    public record Config(Chain chain, boolean demoBalances, boolean demoDeposits) {}
 
     private final Config config;
 
     public ConfigController(ChainProperties chain, AppProperties properties) {
         this.config = new Config(new Chain(chain.enabled(), chain.chainId(), chain.networkName(),
                 chain.explorerUrl(), chain.contractAddress(), chain.maxWithdrawal()),
-                properties.features().demoBalances());
+                properties.features().demoBalances(), properties.features().demoDeposits());
     }
 
     @GetMapping

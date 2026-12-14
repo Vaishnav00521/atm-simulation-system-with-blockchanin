@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarClock, Plus, Trash2, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '../api/axiosClient';
-import { queryClient, useSchedules } from '../api/queries';
+import { queryClient, useConfig, useSchedules } from '../api/queries';
 import { errorMessage } from '../api/errors';
 
 // Spring cron: second minute hour day-of-month month day-of-week. Runs use the server's clock.
@@ -21,6 +21,7 @@ const ScheduledTransactions = () => {
 
   // Form State
   const [showForm, setShowForm] = useState(false);
+  const canDeposit = useConfig().data?.demoDeposits;
   const [type, setType] = useState('TRANSFER');
   const [currency, setCurrency] = useState('ETH');
   const [amount, setAmount] = useState('');
@@ -98,7 +99,7 @@ const ScheduledTransactions = () => {
                 <select value={type} onChange={e => setType(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 appearance-none">
                   <option value="TRANSFER">Transfer to a user</option>
                   <option value="WITHDRAW">Withdrawal</option>
-                  <option value="DEPOSIT">Deposit</option>
+                  {canDeposit && <option value="DEPOSIT">Deposit</option>}
                 </select>
               </div>
 

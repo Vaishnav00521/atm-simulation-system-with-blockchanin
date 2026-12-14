@@ -105,9 +105,7 @@ public class AssistantService {
 
     private String history(User user, Language language) {
         List<Transaction> recent = transactions
-                .findByUser_UsernameOrderByTimestampDescIdDesc(user.getUsername()).stream()
-                .limit(5)
-                .toList();
+                .findTop5ByUser_UsernameOrderByTimestampDescIdDesc(user.getUsername());
         if (recent.isEmpty()) {
             return say(language, "noTransactions");
         }

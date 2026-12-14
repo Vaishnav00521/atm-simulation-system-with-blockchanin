@@ -26,6 +26,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitInterceptor.class);
     private static final Duration MINUTE = Duration.ofMinutes(1);
+    private static final Duration DAY = Duration.ofDays(1);
 
     private final RateLimits limits;
     private final ClientIpResolver clientIpResolver;
@@ -43,28 +44,50 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             throws IOException {
         // Decoded path, so that "%6Cogin" is counted the same as "login"
         String path = paths.getPathWithinApplication(request);
-        String ip = clientIpResolver.resolve(request);
+        String ip = RateLimits.addressKey(clientIpResolver.resolve(request));
         RateLimitProperties allowed = limits.properties();
         Principal principal = request.getUserPrincipal();
         String account = principal == null ? null : principal.getName().toLowerCase(Locale.ROOT);
+        boolean post = "POST".equals(request.getMethod());
 
-        if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/register")) {
-            return take(response, "credentials|" + ip, allowed.credentialsPerIp(), path);
+        if (path.startsWith("/api/auth/login")) {
+            return take(response, "credentials|" + ip, allowed.credentialsPerIp(), MINUTE, path);
+        }
+        if (path.startsWith("/api/auth/register")) {
+            // The daily limits stop accounts being farmed slowly. The order matters: one address
+            // is stopped by its own limit before it can use up everyone's.
+            return take(response, "credentials|" + ip, allowed.credentialsPerIp(), MINUTE, path)
+                    && take(response, "registrations|" + ip, allowed.registrationsPerIpPerDay(), DAY, path)
+                    && take(response, "registrations", allowed.registrationsPerDay(), DAY, path);
         }
         if (path.startsWith("/api/auth/webauthn/authenticate")) {
-            return take(response, "passkeys|" + ip, allowed.passkeysPerIp(), path);
+            return take(response, "passkeys|" + ip, allowed.passkeysPerIp(), MINUTE, path);
         }
         if (path.startsWith("/api/auth/precheck")) {
-            return take(response, "precheck|" + ip, allowed.precheckPerIp(), path);
+            return take(response, "precheck|" + ip, allowed.precheckPerIp(), MINUTE, path);
         }
-        if ("POST".equals(request.getMethod()) && movesMoney(path)) {
-            return take(response, "payments|" + ip, allowed.paymentsPerIp(), path)
-                    && (account == null
-                    || take(response, "payments-account|" + account, allowed.paymentsPerAccount(), path));
+        if (post && movesMoney(path)) {
+            boolean allowedNow = take(response, "payments|" + ip, allowed.paymentsPerIp(), MINUTE, path)
+                    && (account == null || take(response, "payments-account|" + account,
+                    allowed.paymentsPerAccount(), MINUTE, path));
+            // These two cost the operator something, so they also have a ceiling for everyone together
+            if (allowedNow && account != null && path.startsWith("/api/ai/")) {
+                return take(response, "ai|" + account, allowed.aiPerAccountPerDay(), DAY, path)
+                        && take(response, "ai", allowed.aiPerDay(), DAY, path);
+            }
+            if (allowedNow && path.startsWith("/api/chain/withdrawals")) {
+                return take(response, "chain-payouts", allowed.chainPayoutsPerDay(), DAY, path);
+            }
+            return allowedNow;
         }
-        return take(response, "requests|" + ip, allowed.requestsPerIp(), path)
+        // Statements read a whole history and build a file, so they are limited more tightly
+        if (account != null && path.startsWith("/api/export/")
+                && !take(response, "exports|" + account, allowed.exportsPerAccount(), MINUTE, path)) {
+            return false;
+        }
+        return take(response, "requests|" + ip, allowed.requestsPerIp(), MINUTE, path)
                 && (account == null
-                || take(response, "requests-account|" + account, allowed.requestsPerAccount(), path));
+                || take(response, "requests-account|" + account, allowed.requestsPerAccount(), MINUTE, path));
     }
 
     private static boolean movesMoney(String path) {
@@ -72,8 +95,9 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                 || path.startsWith("/api/schedules") || path.startsWith("/api/ai/");
     }
 
-    private boolean take(HttpServletResponse response, String key, int capacity, String path) throws IOException {
-        ConsumptionProbe probe = limits.consume(key, capacity, MINUTE);
+    private boolean take(HttpServletResponse response, String key, int capacity, Duration period, String path)
+            throws IOException {
+        ConsumptionProbe probe = limits.consume(key, capacity, period);
         response.setHeader("X-RateLimit-Limit", String.valueOf(capacity));
         response.setHeader("X-RateLimit-Remaining", String.valueOf(probe.getRemainingTokens()));
         if (probe.isConsumed()) {

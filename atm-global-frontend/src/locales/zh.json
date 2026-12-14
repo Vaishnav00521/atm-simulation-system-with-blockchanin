@@ -12,6 +12,7 @@
     "language": "语言"
   },
   "assistant": {
+    "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额一起发送给 Google Gemini。请勿输入密码或个人信息。",
     "open": "咨询 Lisa",
     "role": "银行助手",
     "welcome": "您好，我是 Lisa。您可以查询余额或交易记录，或让我准备一笔付款。每笔付款都需要您确认后才会执行。",

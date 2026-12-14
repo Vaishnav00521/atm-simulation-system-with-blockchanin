@@ -166,7 +166,7 @@ class MySqlMigrationTest {
         List<String> versions = app.getBean(JdbcTemplate.class).queryForList(
                 "select version from flyway_schema_history where success = 1 and version <> '0' order by installed_rank",
                 String.class);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), versions);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), versions);
         assertEquals(0, count(app, "select count(*) from information_schema.columns where table_schema = database() "
                 + "and table_name = 'users' and column_name in ('balance', 'fiat_balance', 'crypto_balance')"));
 

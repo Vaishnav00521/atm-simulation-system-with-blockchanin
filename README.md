@@ -76,12 +76,14 @@ Settings are environment variables. With the `local` profile the API also reads 
 
 | Variable | Needed | Meaning |
 | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | in production | `prod` for MySQL and required secrets; add `demo` for play money. Default `local` |
+| `SPRING_PROFILES_ACTIVE` | in production | `prod` for MySQL and required secrets; add `demo` for play money and deposits, which are refused without it. Default `local` |
 | `JWT_SECRET` | prod | Signs access tokens. Base64 of 32 or more random bytes |
 | `VAULT_AES_KEY` | prod | Encrypts sensitive columns. 16, 24 or 32 characters |
 | `VAULT_AES_KEY_PREVIOUS` | when changing the key | The old key; data is re-encrypted at startup |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | prod | MySQL |
 | `PORT` | no | API port, default 8081 |
+| `MAX_CONNECTIONS` | no | Connections the API holds open, default 10000. Each signed-in person uses about two |
+| `DB_POOL_SIZE` | no | Database connections, default 10. Keep below what the database allows |
 | `CORS_ALLOWED_ORIGINS` | prod | Addresses of the web app |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | prod | Host name and address of the web app, for passkeys |
 | `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PARTITIONED` | no | `None` and `true` when app and API are different sites (the prod default) |
@@ -92,6 +94,10 @@ Settings are environment variables. With the `local` profile the API also reads 
 | `ETH_CONTRACT_ADDRESS`, `ETH_PRIVATE_KEY` | if on-chain | The contract and its operator's key |
 | `VITE_API_URL` | for your own deployment | Address of the API, set when the web app is built |
 | `VITE_CASHFLOW_URL` | no | Address of the separate [business app](docs/LINKING_PLAN.md). When set at build time, the sign-in page and menu link to it |
+
+Raise `MAX_CONNECTIONS` only with the server's memory: in a local test, 10,000 signed-in people
+used about 2.2 GB for the API. No request failed, but replies took up to 15 seconds while
+everyone was still signing in.
 
 ## Deploying
 
@@ -112,7 +118,8 @@ Settings are environment variables. With the `local` profile the API also reads 
   with recovery codes, and passkeys, are optional.
 - Access tokens last 15 minutes and are kept in memory only. The refresh token is an HttpOnly
   cookie that changes on every use; reusing an old one ends the session.
-- Sensitive changes ask for the password again. The screen locks after five idle minutes.
+- Sensitive changes ask for the password again, including a password change, which ends every
+  session. The screen locks after five idle minutes.
 - Sign-in, code and payment requests are rate limited.
 - Money out is capped per day and per week (USD 5,000 and 20,000; ETH 1.5 and 5), and each
   on-chain withdrawal at 0.5 ETH.

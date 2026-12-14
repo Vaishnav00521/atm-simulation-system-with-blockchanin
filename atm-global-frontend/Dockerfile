@@ -14,7 +14,12 @@ ARG VITE_CASHFLOW_URL=
 ENV VITE_CASHFLOW_URL=$VITE_CASHFLOW_URL
 RUN npm run build --workspace=atm-global-frontend
 
-FROM nginx:alpine
+# Runs as an ordinary user, so it listens on 8080
+FROM nginxinc/nginx-unprivileged:alpine
+# Takes the security fixes that the base image does not have yet (build with --pull --no-cache to refresh)
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY --from=build /app/atm-global-frontend/dist /usr/share/nginx/html
 COPY atm-global-frontend/nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+EXPOSE 8080

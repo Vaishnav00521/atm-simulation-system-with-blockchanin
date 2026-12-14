@@ -61,6 +61,31 @@ test('sign in with an authenticator code', async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
+test('the phrase and the password can be changed, each only with the password', async ({ page }) => {
+  const username = newUsername();
+  await register(page, username);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Security & MFA' }).click();
+
+  await page.getByLabel('Anti-phishing phrase').fill('blue heron');
+  await page.getByLabel('Your password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Phrase saved.')).toBeVisible();
+
+  const next = 'a-different-long-phrase';
+  await page.getByLabel('Current password').fill(PASSWORD);
+  await page.getByLabel('New password').fill(next);
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.getByLabel('Username').fill(username);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByTestId('security-phrase')).toContainText('blue heron');
+  await page.getByLabel('Password', { exact: true }).fill(next);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test('add a passkey and sign in with it', async ({ context, page }) => {
   const devtools = await context.newCDPSession(page);
   await devtools.send('WebAuthn.enable');

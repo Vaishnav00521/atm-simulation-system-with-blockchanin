@@ -7,7 +7,12 @@ import io.github.bucket4j.ConsumptionProbe;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -20,9 +25,11 @@ import java.util.concurrent.atomic.AtomicLong;
 public class RateLimits {
 
     private static final Duration IDLE = Duration.ofMinutes(30);
-    private static final int MAX_BUCKETS = 100_000;
+    // Each visitor holds several. Sized so that tens of thousands of people at once stay below it.
+    private static final int MAX_BUCKETS = 300_000;
+    private static final Duration SOONEST = Duration.ofSeconds(10);
 
-    private record Entry(Bucket bucket, AtomicLong lastUsed) {}
+    private record Entry(Bucket bucket, AtomicLong lastUsed, long keepNanos) {}
 
     private final ConcurrentHashMap<String, Entry> buckets = new ConcurrentHashMap<>();
     private final AtomicLong lastEviction = new AtomicLong(System.nanoTime());
@@ -77,6 +84,22 @@ public class RateLimits {
         }
     }
 
+    /**
+     * What a per-address limit counts. One IPv6 subscriber holds a whole /64 and could use a
+     * new address for every request, so the network is counted, not the address.
+     */
+    public static String addressKey(String address) {
+        if (address == null || address.indexOf(':') < 0) {
+            return address;
+        }
+        try {
+            byte[] bytes = InetAddress.getByName(address).getAddress(); // a literal: nothing is looked up
+            return bytes.length == 16 ? HexFormat.of().formatHex(bytes, 0, 8) + "/64" : address;
+        } catch (UnknownHostException e) {
+            return address;
+        }
+    }
+
     // Database names are case-insensitive, so the limit must be too
     private static String loginKey(String username) {
         return "login-failures|" + username.toLowerCase(Locale.ROOT);
@@ -90,7 +113,9 @@ public class RateLimits {
         evictIdle();
         Entry entry = buckets.computeIfAbsent(key, ignored -> new Entry(Bucket.builder()
                 .addLimit(limit -> limit.capacity(capacity).refillGreedy(capacity, period))
-                .build(), new AtomicLong()));
+                .build(), new AtomicLong(),
+                // A daily bucket dropped after half an hour would hand the whole allowance back
+                Math.max(IDLE.toNanos(), period.toNanos())));
         entry.lastUsed().set(System.nanoTime());
         return entry.bucket();
     }
@@ -98,11 +123,22 @@ public class RateLimits {
     private void evictIdle() {
         long now = System.nanoTime();
         long last = lastEviction.get();
-        boolean due = now - last > Duration.ofMinutes(5).toNanos() || buckets.size() > MAX_BUCKETS;
+        // Never again within a few seconds, however full: otherwise every request that arrived
+        // while one clean-up was running would start another
+        long since = now - last;
+        boolean due = since > Duration.ofMinutes(5).toNanos()
+                || (since > SOONEST.toNanos() && buckets.size() > MAX_BUCKETS);
         if (due && lastEviction.compareAndSet(last, now)) {
-            buckets.values().removeIf(entry -> now - entry.lastUsed().get() > IDLE.toNanos());
+            buckets.values().removeIf(entry -> now - entry.lastUsed().get() > entry.keepNanos());
             if (buckets.size() > MAX_BUCKETS) {
-                buckets.clear(); // flooded with keys; dropping counts beats running out of memory
+                // Flooded with keys. Drop the longest unused half: clearing everything would let
+                // a flood wipe the count of someone's failed logins.
+                buckets.entrySet().stream()
+                        .sorted(Comparator.comparingLong(e -> e.getValue().lastUsed().get()))
+                        .limit(buckets.size() / 2)
+                        .map(Map.Entry::getKey)
+                        .toList()
+                        .forEach(buckets::remove);
             }
         }
     }

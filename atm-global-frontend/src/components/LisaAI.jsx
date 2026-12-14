@@ -122,6 +122,7 @@ const LisaAI = () => {
           <Send size={18} />
         </button>
       </form>
+      <p className="px-4 pb-3 text-[11px] leading-snug text-zinc-500">{t('assistant.privacy')}</p>
 
       {proposal && (
         <ConfirmPayment

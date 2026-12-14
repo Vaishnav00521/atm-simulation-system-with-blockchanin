@@ -17,6 +17,9 @@ const api = spawn('java', ['-jar', join(root, 'target', jar),
   '--app.rate-limit.precheck-per-ip=1000',
   '--app.rate-limit.requests-per-ip=10000',
   '--app.rate-limit.requests-per-account=10000',
+  '--app.rate-limit.all-requests-per-ip=100000',
+  '--app.rate-limit.registrations-per-ip-per-day=1000',
+  '--app.rate-limit.exports-per-account=100',
 ], { cwd: root, stdio: 'inherit' });
 
 api.on('exit', (code) => process.exit(code ?? 1));

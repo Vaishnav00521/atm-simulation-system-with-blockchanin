@@ -9,8 +9,9 @@ services:
     healthCheckPath: /
     # Keep it to one instance: rate limits and pending challenges are held in memory
     envVars:
+      # demo: play money and free deposits. Without it nobody can fund an account.
       - key: SPRING_PROFILES_ACTIVE
-        value: prod
+        value: prod,demo
       # The MySQL database
       - key: DB_HOST
         sync: false

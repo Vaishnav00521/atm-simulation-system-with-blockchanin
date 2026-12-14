@@ -28,6 +28,8 @@ public class ScheduledTransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(ScheduledTransactionService.class);
 
+    private static final int MAX_ACTIVE_SCHEDULES = 20;
+
     private final ScheduledTransactionRepository schedules;
     private final UserRepository users;
     private final PaymentService payments;
@@ -41,9 +43,16 @@ public class ScheduledTransactionService {
         this.auditLogService = auditLogService;
     }
 
-    public ScheduledTransaction createSchedule(String username, ScheduleRequest request) {
+    // Synchronized so that requests arriving together cannot all pass the count. One server, like the other limits.
+    public synchronized ScheduledTransaction createSchedule(String username, ScheduleRequest request) {
         User user = users.findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        // Each active schedule is work the server does for ever, so there is a ceiling
+        if (schedules.findByUser_Username(username).stream().filter(s -> Boolean.TRUE.equals(s.getActive())).count()
+                >= MAX_ACTIVE_SCHEDULES) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "You can have at most " + MAX_ACTIVE_SCHEDULES + " active schedules. Cancel one first.");
+        }
         CurrencyCode.valueOf(request.currency()).requireValidAmount(request.amount());
         LocalDateTime firstRun = nextRun(request.cronExpression(), LocalDateTime.now())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,

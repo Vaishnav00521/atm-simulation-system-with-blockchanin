@@ -36,4 +36,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     BigDecimal sumOutgoing(@Param("userId") Long userId,
                            @Param("currency") String currency,
                            @Param("since") LocalDateTime since);
+
+    List<Transaction> findTop5ByUser_UsernameOrderByTimestampDescIdDesc(String username);
 }

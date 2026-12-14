@@ -14,4 +14,11 @@ public record RateLimitProperties(
         @DefaultValue("120") int requestsPerIp,
         @DefaultValue("120") int requestsPerAccount,
         @DefaultValue("10") int failedLoginsPerAccountPer15Minutes,
-        @DefaultValue("5") int codeAttemptsPerAccountPer5Minutes) {}
+        @DefaultValue("5") int codeAttemptsPerAccountPer5Minutes,
+        @DefaultValue("300") int allRequestsPerIp,
+        @DefaultValue("20") int registrationsPerIpPerDay,
+        @DefaultValue("500") int registrationsPerDay,
+        @DefaultValue("100") int aiPerAccountPerDay,
+        @DefaultValue("1000") int aiPerDay,
+        @DefaultValue("10") int exportsPerAccount,
+        @DefaultValue("50") int chainPayoutsPerDay) {}

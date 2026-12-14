@@ -5,6 +5,8 @@ import com.global.atm_blockchain.common.ClientIpResolver;
 import com.global.atm_blockchain.config.properties.AppProperties;
 import com.global.atm_blockchain.util.JwtUtil;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -47,6 +49,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final SessionService sessions;
     private final ClientIpResolver clientIpResolver;
     private final String[] allowedOrigins;
+    // Enough for many open tabs
+    private final ConnectionLimit connections = new ConnectionLimit(10);
 
     public WebSocketConfig(JwtUtil jwtUtil, SessionService sessions, ClientIpResolver clientIpResolver,
                            AppProperties properties) {
@@ -91,7 +95,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     return message; // a heartbeat
                 }
                 switch (frame.getCommand()) {
-                    case CONNECT, STOMP -> frame.setUser(signIn(frame));
+                    case CONNECT, STOMP -> {
+                        Principal user = signIn(frame);
+                        if (!connections.open(frame.getSessionId(), user.getName())) {
+                            throw new MessagingException("Too many open connections");
+                        }
+                        frame.setUser(user);
+                    }
                     case SUBSCRIBE -> {
                         if (frame.getUser() == null || !SUBSCRIBABLE.contains(frame.getDestination())) {
                             throw new MessagingException("Subscription refused");
@@ -104,6 +114,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 return message;
             }
         });
+    }
+
+    @EventListener
+    public void closed(SessionDisconnectEvent event) {
+        connections.close(event.getSessionId());
     }
 
     /* The same test as for an HTTP request: a valid token of a session that is still open. */

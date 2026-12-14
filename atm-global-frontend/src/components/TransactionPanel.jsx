@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Send, ShieldAlert } from 'lucide-react';
-import { refreshMoney, useBalances, usePaymentPost } from '../api/queries';
+import { refreshMoney, useBalances, useConfig, usePaymentPost } from '../api/queries';
 import { download } from '../api/download';
 import { errorMessage } from '../api/errors';
 import { formatAmount } from '../format';
@@ -25,6 +25,8 @@ const TransactionPanel = () => {
   const [problem, setProblem] = useState('');
   const post = usePaymentPost();
   const balances = useBalances();
+  // Deposits make money from nothing, so the server allows them only in a demonstration
+  const canDeposit = useConfig().data?.demoDeposits;
   const { privacyMode } = useGlobal();
 
   const submit = async (event) => {
@@ -67,7 +69,7 @@ const TransactionPanel = () => {
       </p>
 
       <div className="flex bg-black p-1 rounded-xl border border-zinc-800 mb-4 max-w-md" role="tablist">
-        {Object.entries(ACTIONS).map(([id, { label, icon: Icon }]) => (
+        {Object.entries(ACTIONS).filter(([id]) => id !== 'deposit' || canDeposit).map(([id, { label, icon: Icon }]) => (
           <button
             key={id}
             type="button"

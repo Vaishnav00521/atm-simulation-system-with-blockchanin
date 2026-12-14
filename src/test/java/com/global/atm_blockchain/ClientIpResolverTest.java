@@ -13,7 +13,7 @@ class ClientIpResolverTest {
 
     private final ClientIpResolver resolver = new ClientIpResolver(new AppProperties(
             new AppProperties.Cors(List.of()),
-            new AppProperties.Features(false),
+            new AppProperties.Features(false, false),
             new AppProperties.Security(false),
             new AppProperties.Network(List.of("10.0.0.0/8", "::1/128"))));
 

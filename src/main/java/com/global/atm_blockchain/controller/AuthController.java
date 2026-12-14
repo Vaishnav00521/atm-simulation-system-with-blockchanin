@@ -36,6 +36,9 @@ public class AuthController {
     public record Credentials(String username, String password, String confirmPassword,
                               String totpCode, String recoveryCode) {}
 
+    /** The code is from the authenticator app, or a recovery code; needed only with two-factor on. */
+    public record PasswordChange(String password, String newPassword, String code) {}
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordConfirmation passwords;
@@ -225,10 +228,31 @@ public class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Phrase must be at most 100 characters");
         }
         User user = currentUser(principal);
+        // Whoever can change the phrase can imitate the sign-in screen, so an open session is not enough
+        passwords.require(user, body.get("password"));
         user.setAntiPhishingPhrase(phrase.trim());
         userRepository.save(user);
         auditLogService.logSuccess(user.getUsername(), "ANTI_PHISHING_SET", "Phrase updated", "system");
         return Map.of("message", "Anti-phishing phrase updated successfully");
+    }
+
+    /** Ends every session, this one too: whoever knew the old password has to start again. */
+    @PostMapping("/password")
+    public Map<String, String> changePassword(Principal principal, @RequestBody PasswordChange body,
+                                              HttpServletRequest request, HttpServletResponse response) {
+        User user = currentUser(principal);
+        passwords.require(user, body.password());
+        PasswordPolicy.requireAcceptable(user.getUsername(), body.newPassword());
+        if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+            twoFactor.requireCodeOrRecoveryCode(user, body.code());
+        }
+        // Only this column: saving the whole user would undo the record that the code was used
+        userRepository.changePassword(user.getId(), passwordEncoder.encode(body.newPassword()));
+        sessions.revokeAll(user.getId());
+        cookies.clear(response);
+        auditLogService.logSuccess(user.getUsername(), "PASSWORD_CHANGED", "Password changed",
+                clientIpResolver.resolve(request));
+        return Map.of("message", "Password changed. Sign in again.");
     }
 
     private User currentUser(Principal principal) {

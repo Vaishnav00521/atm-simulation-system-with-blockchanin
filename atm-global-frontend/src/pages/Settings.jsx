@@ -6,6 +6,7 @@ import { updateSession } from '../api/session';
 import { useAuth } from '../auth/context';
 import TwoFactorPanel from '../components/security/TwoFactorPanel';
 import PasskeyPanel from '../components/security/PasskeyPanel';
+import PasswordPanel from '../components/security/PasswordPanel';
 import SessionPanel from '../components/security/SessionPanel';
 
 const TABS = [
@@ -18,19 +19,23 @@ const Settings = () => {
   const username = user?.username ?? '';
   const [activeTab, setActiveTab] = useState('profile');
   const [phraseInput, setPhraseInput] = useState(user?.antiPhishingPhrase ?? '');
+  const [phrasePassword, setPhrasePassword] = useState('');
   const [phraseStatus, setPhraseStatus] = useState(null); // 'success' | 'error' | null
+  const [phraseError, setPhraseError] = useState('');
   const [phraseSaving, setPhraseSaving] = useState(false);
 
   const savePhrase = async () => {
     const phrase = phraseInput.trim();
-    if (!phrase) return;
+    if (!phrase || !phrasePassword) return;
     setPhraseSaving(true);
     setPhraseStatus(null);
     try {
-      await api.put('/api/auth/anti-phishing', { phrase });
+      await api.put('/api/auth/anti-phishing', { phrase, password: phrasePassword });
+      setPhrasePassword('');
       updateSession({ antiPhishingPhrase: phrase });
       setPhraseStatus('success');
-    } catch {
+    } catch (err) {
+      setPhraseError(err.response?.data?.message || 'Failed to save. Try again.');
       setPhraseStatus('error');
     } finally {
       setPhraseSaving(false);
@@ -75,9 +80,10 @@ const Settings = () => {
                   <h4 className="text-white font-bold flex items-center gap-2"><ShieldCheck className="text-emerald-500" size={18} /> Anti-Phishing Phrase</h4>
                   <p className="text-sm text-zinc-500 mt-1">Shown on the sign-in screen before you type your password. If it is wrong, you are on a fake site.</p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-col sm:flex-row gap-3">
                   <input type="text" aria-label="Anti-phishing phrase" value={phraseInput} onChange={(e) => setPhraseInput(e.target.value)} className="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-emerald-500" maxLength={40} />
-                  <button type="button" onClick={savePhrase} disabled={phraseSaving || !phraseInput.trim()} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-5 py-3 rounded-xl font-bold text-sm flex items-center gap-2">
+                  <input type="password" aria-label="Your password" placeholder="Your password" autoComplete="current-password" value={phrasePassword} onChange={(e) => setPhrasePassword(e.target.value)} className="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-emerald-500" />
+                  <button type="button" onClick={savePhrase} disabled={phraseSaving || !phraseInput.trim() || !phrasePassword} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-5 py-3 rounded-xl font-bold text-sm flex items-center gap-2">
                     {phraseSaving ? 'Saving...' : <><Save size={14} /> Save</>}
                   </button>
                 </div>
@@ -85,10 +91,11 @@ const Settings = () => {
                   <p className="text-emerald-400 text-sm flex items-center gap-2"><CheckCircle2 size={14} /> Phrase saved.</p>
                 )}
                 {phraseStatus === 'error' && (
-                  <p className="text-red-400 text-sm flex items-center gap-2"><AlertTriangle size={14} /> Failed to save. Try again.</p>
+                  <p className="text-red-400 text-sm flex items-center gap-2"><AlertTriangle size={14} /> {phraseError}</p>
                 )}
               </div>
 
+              <PasswordPanel />
               <TwoFactorPanel />
               <PasskeyPanel />
               <SessionPanel />

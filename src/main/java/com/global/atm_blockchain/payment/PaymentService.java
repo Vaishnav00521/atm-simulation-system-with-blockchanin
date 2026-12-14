@@ -3,6 +3,7 @@ package com.global.atm_blockchain.payment;
 import com.global.atm_blockchain.account.*;
 import com.global.atm_blockchain.chain.ChainTransfer;
 import com.global.atm_blockchain.chain.ChainTransferRepository;
+import com.global.atm_blockchain.config.properties.AppProperties;
 import com.global.atm_blockchain.config.properties.ChainProperties;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.exception.VelocityLimitExceededException;
@@ -44,11 +45,12 @@ public class PaymentService {
     private final ChainProperties chain;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate inTransaction;
+    private final boolean demoDeposits;
 
     public PaymentService(UserRepository users, AccountRepository accounts, LedgerEntryRepository ledger,
                           TransactionRepository transactions, VelocityPolicy velocity, AuditLogService audit,
                           ChainTransferRepository chainTransfers, ChainProperties chain,
-                          ApplicationEventPublisher events,
+                          ApplicationEventPublisher events, AppProperties properties,
                           PlatformTransactionManager transactionManager) {
         this.users = users;
         this.accounts = accounts;
@@ -59,6 +61,7 @@ public class PaymentService {
         this.chainTransfers = chainTransfers;
         this.chain = chain;
         this.events = events;
+        this.demoDeposits = properties.features().demoDeposits();
         this.inTransaction = new TransactionTemplate(transactionManager);
         // Each query must see what the previous holder of the account lock committed.
         // MySQL's default (repeatable read) can keep an older snapshot.
@@ -120,6 +123,10 @@ public class PaymentService {
 
     private PaymentResult perform(PaymentCommand command) {
         try {
+            // No money arrives with a deposit, so outside a demonstration it would be created from nothing
+            if (command.type() == PaymentType.DEPOSIT && !demoDeposits) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Deposits are switched off on this server.");
+            }
             command.currency().requireValidAmount(command.amount());
             return inTransaction.execute(status -> move(command));
         } catch (ApiException | VelocityLimitExceededException refused) {
