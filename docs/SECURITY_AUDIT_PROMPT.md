@@ -18,7 +18,7 @@ You are a security auditor. Assume this code was written quickly, largely by an 
 steps were **forgotten in places**: a check present on nine endpoints and missing on the tenth is the
 normal failure. Your job is to find the tenth.
 
-Audit the whole project: server, browser code, database, smart contracts, containers, CI and
+Audit the whole project: server, browser code, database, containers, CI and
 deployment settings. Report first. Change no code until the report is approved.
 
 ## 1. Rules
@@ -49,7 +49,7 @@ Build these tables from searches, not from memory or documentation.
 
 | Inventory | Include |
 |---|---|
-| Entry points | HTTP routes, WebSocket endpoints and subscriptions, public or tokenised links, file uploads, scheduled jobs, message consumers, scripts, contract functions |
+| Entry points | HTTP routes, WebSocket endpoints and subscriptions, public or tokenised links, file uploads, scheduled jobs, message consumers, scripts |
 | Outgoing calls | Every external service, what data goes to it, timeouts |
 | Data | Every table and column holding personal, money or credential data; files; logs; backups; browser storage |
 | Secrets | Every key and password: where read, default value, who can see it, how rotated |
@@ -126,18 +126,16 @@ must be checked against the signed-in user or organisation at the point where da
 - E7 Dates, time zones and rounding cannot be exploited.
 - E8 Where money is paid to an address or ID, changing it needs the highest role, is logged and visible.
 
-### F. Blockchain and smart contracts
-- F1 Every state-changing function: who may call it, and limits per call and per period.
-- F2 Re-entrancy, unchecked calls, integer edges, stuck funds, pause and ownership transfer.
-- F3 The server's signing key: where it lives, what it can drain, chain ID included, mainnet refused
-  unless deliberately enabled.
-- F4 A payout is never sent twice: nonce handling, crash between send and save, retries, dropped or
-  replaced transactions, reorganisations, confirmations.
-- F5 Wallet linking signatures bind user, domain, chain, purpose and a single-use, expiring challenge.
+### F. Ledger
+- F1 Money moves only through one code path, in one database transaction, with rows locked in a fixed order.
+- F2 Every movement has two entries that add up to zero; no balance can go negative.
+- F3 The application's database account cannot change or delete ledger or audit rows.
+- F4 A payment is never made twice: retries, crashes between steps, the same key from many requests.
+- F5 A changed, removed or cut-off entry is found, including by someone who can recompute the hashes.
 
 ### G. AI assistant
-- G1 The model can only **propose**. Money and settings change only after the user confirms the exact
-  details, and the server rechecks everything.
+- G1 The model cannot move money or change settings itself. If it may propose, the user confirms the
+  exact details and the server rechecks them. The demo bank's assistant only reads.
 - G2 Text from users, other users (names, notes) or data cannot instruct the model into another action.
 - G3 What personal data goes to the provider? Is that disclosed?
 - G4 Keys in headers, not URLs. Timeouts, per-user and daily cost limits, safe fallback.
@@ -175,7 +173,7 @@ must be checked against the signed-in user or organisation at the point where da
   for a lawyer; do not decide them.
 
 ### L. Dependencies, containers, CI and deployment
-- L1 Known vulnerabilities in **every** library tree (server, browser, tools, contracts) and base image.
+- L1 Known vulnerabilities in **every** library tree (server, browser, tools) and base image.
 - L2 Lockfiles committed; versions pinned; CI actions pinned to a commit; update automation on.
 - L3 Containers run as non-root, expose only what is needed, hold no secrets, and have health checks.
 - L4 CI permissions minimal; a pull request from a fork cannot reach secrets.
@@ -260,11 +258,11 @@ Spring Boot, React, PostgreSQL, a hash-chained double-entry ledger, an AI assist
 
 Must always be true: no balance goes negative; one request moves money once; the application's
 database account cannot change the ledger or audit log; a changed ledger row fails verification; the
-assistant cannot move money unconfirmed; live updates reach only their owner; production does not
+assistant cannot move money; live updates reach only their owner; production does not
 start without its secrets.
 
-Look hard at: production uses a **cross-site** refresh cookie (`SameSite=None`) with CSRF protection
-off; pushing `main` deploys the live site.
+Look hard at: the Vercel rewrite and `PROXY_SECRET`, which have only been tested locally; pushing
+`main` deploys the live site.
 
 Run: `./mvnw verify` and `npm run test:e2e --workspace=atm-global-frontend` (both need Docker).
 

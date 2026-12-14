@@ -9,7 +9,7 @@ Status, 13 December 2026: **stage 1 is built** (not committed). Stages 2 and 3 a
 ```
  ATM demo ("Demo bank")                     Cash-flow app (Vasool Saathi)
  username, password, passkeys    ── link ─▶  mobile number and code
- MySQL, test blockchain                      PostgreSQL, no blockchain
+ PostgreSQL ledger, test money               PostgreSQL
                                   no link back
 ```
 

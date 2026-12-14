@@ -29,7 +29,7 @@ React app (Vite) ──HTTPS──▶ Spring Boot API ──▶ PostgreSQL
 | `src/` | The API: Java 21, Spring Boot 3.5, Flyway migrations, tests |
 | `atm-global-frontend/` | The web app: React 19, Vite, TanStack Query, browser tests in `e2e/` |
 | `db/init/` | Creates the application's database account |
-| `loadtest/` | A load generator for a throwaway copy |
+| `loadtest/` | A [k6 test for a staging copy, and an older generator](loadtest/README.md) |
 | `docs/` | Plans and the security audit prompt |
 
 ## Run it
@@ -94,9 +94,8 @@ Settings are environment variables. With the `local` profile the API also reads 
 | `VITE_WS_URL` | for your own deployment | Address of the live-update socket (`wss://<api>/ws`), set when the web app is built |
 | `VITE_CASHFLOW_URL` | no | Address of the separate [business app](docs/LINKING_PLAN.md). When set at build time, the sign-in page and menu link to it |
 
-Raise `MAX_CONNECTIONS` only with the server's memory: in a local test, 10,000 signed-in people
-used about 2.2 GB for the API. No request failed, but replies took up to 15 seconds while
-everyone was still signing in.
+Raise `MAX_CONNECTIONS` only with the server's memory. How many people one server holds has not
+been measured on this version; see [the load tests](loadtest/README.md).
 
 ### Changing the encryption key
 
@@ -187,6 +186,19 @@ npm run lint --workspace=atm-global-frontend && npm run build
 ./mvnw package -DskipTests     # then the browser tests, which also need Docker:
 cd atm-global-frontend && npx playwright install chromium && npm run test:e2e
 ```
+
+The API tests run against a real PostgreSQL. Among other things they check that:
+
+| Check | Tests |
+| --- | --- |
+| 100 withdrawals at once never overdraw an account | `ConcurrentRequestsTest`, `ConcurrentPaymentsTest` |
+| A request sent many times is charged once | `ConcurrentRequestsTest`, `PaymentEndpointTest` |
+| The daily and weekly limits hold (the daily one also under concurrency) | `PaymentEndpointTest`, `ConcurrentPaymentsTest` |
+| One user cannot read or use another's account | `OtherAccountsTest`, `ScheduleEndpointTest`, `ExportTest` |
+| Refresh tokens, approvals and codes work once | `SessionTest`, `ApprovalTest`, `TwoFactorTest` |
+| An edited or removed ledger row fails verification | `LedgerChainTest` |
+
+Load testing is separate, and only for a [staging copy](loadtest/README.md).
 
 ## Author
 
