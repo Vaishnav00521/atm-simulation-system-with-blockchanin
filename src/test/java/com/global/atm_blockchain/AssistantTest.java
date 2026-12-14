@@ -1,7 +1,6 @@
 package com.global.atm_blockchain;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.global.atm_blockchain.account.CurrencyCode;
 import com.global.atm_blockchain.model.User;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -74,36 +73,36 @@ class AssistantTest extends ApiTestSupport {
 
     @Test
     void aCommandBecomesAProposalAndMovesNothing() throws Exception {
-        User user = newUser("100", "1");
+        User user = newUser("100");
 
-        JsonNode reply = chat(user, "withdraw 40 usd", "en");
+        JsonNode reply = chat(user, "withdraw 40", "en");
 
         assertEquals("withdraw", reply.at("/proposal/action").asText());
         assertAmount("40", reply.at("/proposal/amount"));
-        assertEquals("USD", reply.at("/proposal/currency").asText());
-        assertBalance("100", user, CurrencyCode.USD);
+        assertEquals("INR", reply.at("/proposal/currency").asText());
+        assertBalance("100", user);
         assertTrue(RECEIVED.isEmpty(), "no need to ask the model");
     }
 
     @Test
     void confirmingAProposalIsAnOrdinaryPayment() throws Exception {
-        User recipient = newUser("asha" + UUID.randomUUID().toString().substring(0, 6), "0", "0");
-        User user = newUser("0", "1");
+        User recipient = newNamedUser("asha" + UUID.randomUUID().toString().substring(0, 6), "0");
+        User user = newUser("100");
 
-        JsonNode proposal = chat(user, "send 0.25 eth to " + recipient.getUsername(), "en").get("proposal");
+        JsonNode proposal = chat(user, "send ₹25 to " + recipient.getUsername(), "en").get("proposal");
         MockHttpServletResponse paid = payment(user, proposal.get("action").asText(), "confirm-1",
                 json.writeValueAsString(Map.of("amount", proposal.get("amount").decimalValue(),
                         "currency", proposal.get("currency").asText(),
                         "recipient", proposal.get("target").asText())));
 
         assertEquals(200, paid.getStatus(), paid.getContentAsString());
-        assertBalance("0.25", recipient, CurrencyCode.ETH);
-        assertBalance("0.75", user, CurrencyCode.ETH);
+        assertBalance("25", recipient);
+        assertBalance("75", user);
     }
 
     @Test
     void aTransferWithoutARecipientAsksForOne() throws Exception {
-        JsonNode reply = chat(newUser("10", "0"), "transfer 5 usd", "en");
+        JsonNode reply = chat(newUser("10"), "transfer 5", "en");
 
         assertTrue(reply.get("proposal").isNull());
         assertTrue(reply.get("reply").asText().startsWith("Who should receive it"), reply.toString());
@@ -111,11 +110,11 @@ class AssistantTest extends ApiTestSupport {
 
     @Test
     void balancesAndHistoryAreAnsweredInTheChosenLanguage() throws Exception {
-        User user = newUser("100", "2");
+        User user = newUser("100");
 
         String balance = chat(user, "मेरा बैलेंस दिखाओ", "hi").get("reply").asText();
         assertTrue(balance.startsWith("आपका बैलेंस"), balance);
-        assertTrue(balance.contains("100.00 USD") && balance.contains("ETH"), balance);
+        assertTrue(balance.contains("100.00 INR"), balance);
 
         String history = chat(user, "show my transactions", "es").get("reply").asText();
         assertTrue(history.startsWith("Sus últimas transacciones"), history);
@@ -125,7 +124,7 @@ class AssistantTest extends ApiTestSupport {
 
     @Test
     void otherQuestionsGoToTheModelWithTheKeyInAHeader() throws Exception {
-        User user = newUser("100", "2");
+        User user = newUser("100");
 
         JsonNode reply = chat(user, "What is a block?", "gu");
 
@@ -141,16 +140,15 @@ class AssistantTest extends ApiTestSupport {
 
     @Test
     void theModelsSuggestionIsOnlyAProposalAndIsChecked() throws Exception {
-        User user = newUser("100", "2");
+        User user = newUser("100");
 
-        answer = call("withdraw", "25.00", "USD", null);
-        JsonNode reply = chat(user, "I would like twenty five dollars in cash", "en");
+        answer = call("withdraw", "25.00", null);
+        JsonNode reply = chat(user, "I would like twenty five rupees in cash", "en");
         assertEquals("withdraw", reply.at("/proposal/action").asText());
-        assertBalance("100", user, CurrencyCode.USD);
+        assertBalance("100", user);
 
-        for (String bad : new String[]{call("withdraw", "-5", "USD", null), call("withdraw", "1.005", "USD", null),
-                call("withdraw", "5", "BTC", null), call("withdraw", "lots", "USD", null),
-                call("drain", "5", "USD", null), call("transfer", "5", "USD", "x y")}) {
+        for (String bad : new String[]{call("withdraw", "-5", null), call("withdraw", "1.005", null),
+                call("withdraw", "lots", null), call("drain", "5", null), call("transfer", "5", "x y")}) {
             answer = bad;
             assertTrue(chat(user, "do something", "en").get("proposal").isNull(), bad);
         }
@@ -158,7 +156,7 @@ class AssistantTest extends ApiTestSupport {
 
     @Test
     void aFailingOrSlowModelSaysSoPolitely() throws Exception {
-        User user = newUser("100", "2");
+        User user = newUser("100");
 
         status = 500;
         assertTrue(chat(user, "What is a block?", "en").get("reply").asText().contains("unavailable"));
@@ -174,7 +172,7 @@ class AssistantTest extends ApiTestSupport {
 
     @Test
     void emptyAndOversizedMessagesAreRefused() throws Exception {
-        User user = newUser("1", "0");
+        User user = newUser("1");
 
         assertEquals(400, send(user, post("/api/ai/chat").content("{\"message\":\" \"}")).getStatus());
         assertEquals(400, send(user, post("/api/ai/chat")
@@ -192,10 +190,10 @@ class AssistantTest extends ApiTestSupport {
         return "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"" + text + "\"}]}}]}";
     }
 
-    private static String call(String action, String amount, String currency, String target) {
+    private static String call(String action, String amount, String target) {
         String extra = target == null ? "" : ",\"target\":\"" + target + "\"";
         return "{\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"propose_payment\",\"args\":{"
-                + "\"action\":\"" + action + "\",\"amount\":\"" + amount + "\",\"currency\":\"" + currency + "\""
+                + "\"action\":\"" + action + "\",\"amount\":\"" + amount + "\""
                 + extra + "}}}]}}]}";
     }
 }

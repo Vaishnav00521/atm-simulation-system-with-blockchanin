@@ -1,13 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /*
- * End-to-end tests run the real API (local profile, in-memory database) and the Vite
- * dev server. Build the API first: ../mvnw -f ../pom.xml package -DskipTests
+ * End-to-end tests run the real API (local profile), a throwaway PostgreSQL in Docker and
+ * the Vite dev server. Build the API first: ../mvnw -f ../pom.xml package -DskipTests
  */
 export default defineConfig({
   testDir: './e2e',
+  globalTeardown: './e2e/stop-database.js',
   timeout: 60_000,
-  // The API keeps rate limits and the database in memory, so tests share one server
+  // The API keeps rate limits in memory, so tests share one server
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -21,7 +22,8 @@ export default defineConfig({
     {
       command: 'node e2e/start-api.js',
       url: 'http://localhost:8081/',
-      timeout: 120_000,
+      // The first run also downloads the database image
+      timeout: 180_000,
       reuseExistingServer: false,
     },
     {

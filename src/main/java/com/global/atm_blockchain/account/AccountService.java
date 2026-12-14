@@ -14,9 +14,7 @@ public class AccountService {
         this.accounts = accounts;
     }
 
-    public BigDecimal balance(Long userId, CurrencyCode currency) {
-        return CurrencyCode.format(accounts.findByUserIdAndCurrency(userId, currency)
-                .map(Account::getBalance)
-                .orElse(BigDecimal.ZERO));
+    public BigDecimal balance(Long userId) {
+        return Money.format(accounts.findByUserId(userId).map(Account::getBalance).orElse(BigDecimal.ZERO));
     }
 }

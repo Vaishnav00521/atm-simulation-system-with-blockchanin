@@ -4,6 +4,7 @@ import { CalendarClock, Plus, Trash2, Clock, CheckCircle2, AlertCircle } from 'l
 import api from '../api/axiosClient';
 import { queryClient, useConfig, useSchedules } from '../api/queries';
 import { errorMessage } from '../api/errors';
+import { formatAmount } from '../format';
 
 // Spring cron: second minute hour day-of-month month day-of-week. Runs use the server's clock.
 const FREQUENCIES = [
@@ -23,7 +24,6 @@ const ScheduledTransactions = () => {
   const [showForm, setShowForm] = useState(false);
   const canDeposit = useConfig().data?.demoDeposits;
   const [type, setType] = useState('TRANSFER');
-  const [currency, setCurrency] = useState('ETH');
   const [amount, setAmount] = useState('');
   const [targetAddress, setTargetAddress] = useState('');
   const [cronExpression, setCronExpression] = useState(FREQUENCIES[0].cron);
@@ -36,7 +36,6 @@ const ScheduledTransactions = () => {
     try {
       const payload = {
         type,
-        currency,
         amount,
         targetAddress: type === 'TRANSFER' ? targetAddress : null,
         cronExpression
@@ -104,16 +103,8 @@ const ScheduledTransactions = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs font-bold text-zinc-500 uppercase">Asset</label>
-                <select value={currency} onChange={e => setCurrency(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 appearance-none">
-                  <option value="ETH">Ethereum (ETH)</option>
-                  <option value="USD">US Dollar (USD)</option>
-                </select>
-              </div>
-
-              <div className="space-y-2">
                 <label className="text-xs font-bold text-zinc-500 uppercase">Amount</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)} step="0.0001" min="0" required className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500" placeholder="0.00" />
+                <input type="number" value={amount} onChange={e => setAmount(e.target.value)} step="0.01" min="0" required className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500" placeholder="0.00" />
               </div>
 
               {type === 'TRANSFER' && (
@@ -148,7 +139,6 @@ const ScheduledTransactions = () => {
             <thead>
               <tr className="bg-black/50 border-b border-zinc-800 text-xs uppercase tracking-widest text-zinc-500">
                 <th className="p-5 font-bold">Type</th>
-                <th className="p-5 font-bold">Asset</th>
                 <th className="p-5 font-bold">Amount</th>
                 <th className="p-5 font-bold">Status</th>
                 <th className="p-5 font-bold">Next Execution</th>
@@ -157,9 +147,9 @@ const ScheduledTransactions = () => {
             </thead>
             <tbody className="text-sm">
               {loading ? (
-                <tr><td colSpan="6" className="p-5 text-center text-zinc-500">Loading schedules...</td></tr>
+                <tr><td colSpan="5" className="p-5 text-center text-zinc-500">Loading schedules...</td></tr>
               ) : schedules.length === 0 ? (
-                <tr><td colSpan="6" className="p-5 text-center text-zinc-500">No active schedules found.</td></tr>
+                <tr><td colSpan="5" className="p-5 text-center text-zinc-500">No active schedules found.</td></tr>
               ) : (
                 schedules.map((schedule) => (
                   <tr key={schedule.id} className="border-b border-zinc-800/50 hover:bg-zinc-900/30 transition-colors">
@@ -168,8 +158,7 @@ const ScheduledTransactions = () => {
                       {schedule.type}
                       {schedule.targetAddress && <span className="text-zinc-500 font-normal">to {schedule.targetAddress}</span>}
                     </td>
-                    <td className="p-5 text-zinc-300 font-mono">{schedule.currency}</td>
-                    <td className="p-5 font-bold text-white">{schedule.amount}</td>
+                    <td className="p-5 font-bold text-white font-mono">{formatAmount(schedule.amount, schedule.currency)}</td>
                     <td className="p-5">
                       {schedule.active ? (
                         <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 w-max">

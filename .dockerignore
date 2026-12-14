@@ -9,8 +9,7 @@
 **/test-results
 **/playwright-report
 target
-contracts/out
-contracts/cache
+data
 .idea
 .vscode
 .vercel

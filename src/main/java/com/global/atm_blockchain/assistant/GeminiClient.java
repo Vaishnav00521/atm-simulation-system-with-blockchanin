@@ -29,10 +29,9 @@ public class GeminiClient implements LlmClient {
                     "properties", Map.of(
                             "action", Map.of("type", "string", "enum", List.of("deposit", "withdraw", "transfer")),
                             "amount", Map.of("type", "string", "description", "Positive decimal number, e.g. 12.50"),
-                            "currency", Map.of("type", "string", "enum", List.of("USD", "ETH")),
                             "target", Map.of("type", "string", "description",
                                     "Recipient's username, only for a transfer")),
-                    "required", List.of("action", "amount", "currency")));
+                    "required", List.of("action", "amount")));
 
     private final AiProperties properties;
     private final ObjectMapper json;
@@ -87,7 +86,7 @@ public class GeminiClient implements LlmClient {
             if (PROPOSE.equals(call.path("name").asText())) {
                 JsonNode args = call.path("args");
                 suggestion = new Suggestion(args.path("action").asText(null), args.path("amount").asText(null),
-                        args.path("currency").asText(null), args.path("target").asText(null));
+                        args.path("target").asText(null));
             } else if (part.has("text") && !part.path("thought").asBoolean()) {
                 text.append(part.path("text").asText());
             }

@@ -1,8 +1,6 @@
 package com.global.atm_blockchain;
 
-import com.global.atm_blockchain.account.CurrencyCode;
 import com.global.atm_blockchain.auth.SessionService;
-import com.global.atm_blockchain.config.properties.ChainProperties;
 import com.global.atm_blockchain.model.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,11 +11,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.math.BigDecimal;
-import java.time.Duration;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -27,8 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.rate-limit.all-requests-per-ip=40",
         "app.rate-limit.registrations-per-ip-per-day=2",
         "app.rate-limit.ai-per-account-per-day=2",
-        "app.rate-limit.exports-per-account=2",
-        "app.rate-limit.chain-payouts-per-day=2"})
+        "app.rate-limit.exports-per-account=2"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AbuseLimitsTest extends LedgerTestSupport {
@@ -57,11 +50,11 @@ class AbuseLimitsTest extends LedgerTestSupport {
 
     @Test
     void moneyCannotBeCreatedUnlessDemoDepositsAreOn() throws Exception {
-        User user = newUser("0", "0");
+        User user = newUser("0");
         int answer = status(user, post("/api/payments/deposit").header("Idempotency-Key", newKey())
-                .content("{\"amount\":100,\"currency\":\"ETH\"}"));
+                .content("{\"amount\":100}"));
         assertEquals(403, answer);
-        assertBalance("0", user, CurrencyCode.ETH);
+        assertBalance("0", user);
     }
 
     @Test
@@ -97,7 +90,7 @@ class AbuseLimitsTest extends LedgerTestSupport {
 
     @Test
     void theAssistantHasADailyLimit() throws Exception {
-        User user = newUser("0", "0");
+        User user = newUser("0");
         for (int i = 0; i < 2; i++) {
             assertEquals(200, status(user, post("/api/ai/chat").content("{\"message\":\"balance\"}")));
         }
@@ -106,7 +99,7 @@ class AbuseLimitsTest extends LedgerTestSupport {
 
     @Test
     void exportsHaveTheirOwnSmallerLimit() throws Exception {
-        User user = newUser("0", "0");
+        User user = newUser("0");
         for (int i = 0; i < 2; i++) {
             assertEquals(200, status(user, get("/api/export/transactions/csv")));
         }
@@ -114,37 +107,12 @@ class AbuseLimitsTest extends LedgerTestSupport {
     }
 
     @Test
-    void onChainPayoutsHaveADailyLimitForEveryoneTogether() throws Exception {
-        for (int i = 0; i < 2; i++) {
-            // The chain is off here, so the answer is "unavailable"; it is still counted
-            assertEquals(503, status(newUser("0", "0"), post("/api/chain/withdrawals")
-                    .header("Idempotency-Key", newKey()).content("{\"amount\":0.1}")));
-        }
-        assertEquals(429, status(newUser("0", "0"), post("/api/chain/withdrawals")
-                .header("Idempotency-Key", newKey()).content("{\"amount\":0.1}")));
-    }
-
-    @Test
     void aPersonCannotQueueEndlessSchedules() throws Exception {
-        User user = newUser("0", "0");
-        String schedule = "{\"type\":\"WITHDRAW\",\"currency\":\"USD\",\"amount\":1,\"cronExpression\":\"0 0 0 * * *\"}";
+        User user = newUser("0");
+        String schedule = "{\"type\":\"WITHDRAW\",\"amount\":1,\"cronExpression\":\"0 0 0 * * *\"}";
         for (int i = 0; i < 20; i++) {
             assertEquals(200, status(user, post("/api/schedules").content(schedule)));
         }
         assertEquals(409, status(user, post("/api/schedules").content(schedule)));
-    }
-
-    @Test
-    void onlyTestNetworksMayBeUsed() {
-        assertThrows(IllegalStateException.class, () -> chain(137));
-        assertThrows(IllegalStateException.class, () -> chain(56));
-        chain(11155111);
-        chain(31337);
-    }
-
-    private static ChainProperties chain(long chainId) {
-        return new ChainProperties(true, "http://127.0.0.1:8545", chainId, "0x" + "a".repeat(40),
-                "0x" + "1".repeat(64), "n", "", 1, new BigDecimal("0.5"), Duration.ofSeconds(1),
-                Duration.ofMinutes(1), Duration.ofMinutes(1));
     }
 }

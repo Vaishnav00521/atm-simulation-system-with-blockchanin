@@ -7,7 +7,7 @@ import { formatAmount, formatTime } from '../format';
 import { useGlobal } from '../global';
 
 const PAGE_SIZE = 10;
-const TYPES = ['DEPOSIT', 'WITHDRAW', 'TRANSFER', 'CHAIN_WITHDRAW', 'REVERSAL', 'OPENING'];
+const TYPES = ['DEPOSIT', 'WITHDRAW', 'TRANSFER', 'OPENING'];
 const STATUS_STYLE = {
   SUCCESS: 'bg-emerald-500/10 text-emerald-400',
   PENDING: 'bg-amber-500/10 text-amber-400',
@@ -38,7 +38,6 @@ const Details = ({ tx, privacyMode, onClose, onDownload }) => (
           ['Status', tx.status],
           [tx.direction === 'OUT' ? 'To' : 'From', tx.counterparty],
           ['Balance after', privacyMode || tx.balanceAfter == null ? null : formatAmount(tx.balanceAfter, tx.currency)],
-          ['On-chain transaction', tx.txHash],
           ['Date', formatTime(tx.timestamp)],
         ].filter(([, value]) => value).map(([name, value]) => (
           <div key={name} className="flex justify-between gap-4">
@@ -58,11 +57,10 @@ const Details = ({ tx, privacyMode, onClose, onDownload }) => (
 const TransactionHistory = () => {
   const [page, setPage] = useState(0);
   const [type, setType] = useState('');
-  const [currency, setCurrency] = useState('');
   const [selected, setSelected] = useState(null);
   const [problem, setProblem] = useState('');
   const { privacyMode } = useGlobal();
-  const history = useTransactions({ page, size: PAGE_SIZE, type, currency });
+  const history = useTransactions({ page, size: PAGE_SIZE, type });
 
   const save = async (path, filename) => {
     setProblem('');
@@ -92,11 +90,6 @@ const TransactionHistory = () => {
           <select aria-label="Filter by type" value={type} onChange={filterBy(setType)} className={CONTROL}>
             <option value="">All types</option>
             {TYPES.map((value) => <option key={value} value={value}>{label(value)}</option>)}
-          </select>
-          <select aria-label="Filter by currency" value={currency} onChange={filterBy(setCurrency)} className={CONTROL}>
-            <option value="">All currencies</option>
-            <option value="USD">USD</option>
-            <option value="ETH">ETH</option>
           </select>
           <button type="button" onClick={() => save('/api/export/transactions/csv', 'transactions.csv')} className={BUTTON}><Download size={16} /> CSV</button>
           <button type="button" onClick={() => save('/api/export/statement/pdf', 'statement.pdf')} className={BUTTON}><Download size={16} /> PDF statement</button>

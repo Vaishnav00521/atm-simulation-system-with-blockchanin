@@ -1,10 +1,8 @@
 package com.global.atm_blockchain;
 
 import com.global.atm_blockchain.account.AccountService;
-import com.global.atm_blockchain.account.CurrencyCode;
 import com.global.atm_blockchain.account.RegistrationService;
 import java.math.BigDecimal;
-import java.util.Map;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.auth.SessionService;
@@ -54,8 +52,7 @@ class SecurityBehaviourTest {
         User user = new User();
         user.setUsername("u" + UUID.randomUUID().toString().substring(0, 12));
         user.setPassword("not-a-real-hash");
-        return registration.register(user, Map.of(
-                CurrencyCode.USD, new BigDecimal("100"), CurrencyCode.ETH, BigDecimal.ONE));
+        return registration.register(user, new BigDecimal("100"));
     }
 
     private MockHttpServletRequestBuilder from(MockHttpServletRequestBuilder request) {
@@ -93,21 +90,12 @@ class SecurityBehaviourTest {
     }
 
     @Test
-    void onChainWithdrawalsAreOffByDefault() throws Exception {
-        mvc.perform(as(newUser(), post("/api/chain/withdrawals"))
-                        .header("Idempotency-Key", "off-1")
-                        .content("{\"amount\":0.1}"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.message").value("On-chain withdrawals are currently disabled."));
-    }
-
-    @Test
     void chatCannotMoveMoney() throws Exception {
         User user = newUser();
         mvc.perform(as(user, post("/api/ai/chat")).content("{\"message\":\"send 50 usdc\"}"))
                 .andExpect(status().isOk());
 
-        assertEquals(0, new BigDecimal("100").compareTo(accountService.balance(user.getId(), CurrencyCode.USD)));
+        assertEquals(0, new BigDecimal("100").compareTo(accountService.balance(user.getId())));
     }
 
     @Test
@@ -128,7 +116,7 @@ class SecurityBehaviourTest {
         User user = newUser();
         String ip = "10.9.9.9";
         for (int i = 0; i < 10; i++) {
-            mvc.perform(get("/api/prices/eth").header("X-Forwarded-For", ip)).andExpect(status().isOk());
+            mvc.perform(get("/api/config").header("X-Forwarded-For", ip)).andExpect(status().isOk());
         }
         String body = "{\"username\":\"nobody-" + user.getUsername() + "\",\"password\":\"wrong\"}";
         for (int i = 0; i < 5; i++) {
@@ -166,11 +154,11 @@ class SecurityBehaviourTest {
     @Test
     void columnsAreEncryptedWithTheConfiguredKey() throws Exception {
         User user = newUser();
-        user.setWalletAddress("0xabc123");
+        user.setAccountNumber("1234567890");
         users.save(user);
 
         String stored = jdbc.queryForObject(
-                "select wallet_address from users where id = ?", String.class, user.getId());
+                "select account_number from users where id = ?", String.class, user.getId());
         byte[] payload = Base64.getDecoder().decode(stored);
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -179,6 +167,6 @@ class SecurityBehaviourTest {
                 new GCMParameterSpec(128, Arrays.copyOfRange(payload, 0, 12)));
         byte[] plain = cipher.doFinal(payload, 12, payload.length - 12);
 
-        assertEquals("0xabc123", new String(plain, StandardCharsets.UTF_8));
+        assertEquals("1234567890", new String(plain, StandardCharsets.UTF_8));
     }
 }

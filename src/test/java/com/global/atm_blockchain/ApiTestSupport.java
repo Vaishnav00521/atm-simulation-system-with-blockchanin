@@ -54,13 +54,12 @@ abstract class ApiTestSupport extends LedgerTestSupport {
         return send(user, request);
     }
 
-    protected static String money(String amount, String currency) {
-        return "{\"amount\":" + amount + ",\"currency\":\"" + currency + "\"}";
+    protected static String money(String amount) {
+        return "{\"amount\":" + amount + "}";
     }
 
-    protected static String transferTo(User recipient, String amount, String currency) {
-        return "{\"amount\":" + amount + ",\"currency\":\"" + currency + "\",\"recipient\":\""
-                + recipient.getUsername() + "\"}";
+    protected static String transferTo(User recipient, String amount) {
+        return "{\"amount\":" + amount + ",\"recipient\":\"" + recipient.getUsername() + "\"}";
     }
 
     protected static void assertAmount(String expected, JsonNode actual) {

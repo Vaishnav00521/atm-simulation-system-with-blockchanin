@@ -10,7 +10,7 @@ public interface LlmClient {
     record Answer(String text, Suggestion suggestion) {}
 
     /** A payment the model thinks the user asked for. Nothing in it has been checked. */
-    record Suggestion(String action, String amount, String currency, String target) {}
+    record Suggestion(String action, String amount, String target) {}
 
     boolean configured();
 

@@ -1,9 +1,6 @@
 {
   "nav": {
     "dashboard": "डैशबोर्ड",
-    "wallet": "वॉलेट",
-    "network": "नेटवर्क",
-    "contracts": "स्मार्ट कॉन्ट्रैक्ट",
     "schedules": "निर्धारित भुगतान",
     "activity": "खाता गतिविधि",
     "settings": "सेटिंग्स",
@@ -24,7 +21,7 @@
     "thinking": "सोच रही हूँ…",
     "askBalance": "मेरा बैलेंस",
     "askHistory": "मेरे लेन-देन",
-    "askWithdraw": "withdraw 20 usd"
+    "askWithdraw": "withdraw 500"
   },
   "confirm": {
     "title": "भुगतान की पुष्टि करें",

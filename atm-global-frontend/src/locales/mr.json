@@ -1,9 +1,6 @@
 {
   "nav": {
     "dashboard": "डॅशबोर्ड",
-    "wallet": "वॉलेट",
-    "network": "नेटवर्क",
-    "contracts": "स्मार्ट कॉन्ट्रॅक्ट",
     "schedules": "नियोजित पेमेंट",
     "activity": "खाते क्रियाकलाप",
     "settings": "सेटिंग्ज",
@@ -24,7 +21,7 @@
     "thinking": "विचार करत आहे…",
     "askBalance": "माझी शिल्लक",
     "askHistory": "माझे व्यवहार",
-    "askWithdraw": "withdraw 20 usd"
+    "askWithdraw": "withdraw 500"
   },
   "confirm": {
     "title": "पेमेंटची पुष्टी करा",

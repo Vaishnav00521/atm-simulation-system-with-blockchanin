@@ -9,7 +9,7 @@ const refetchAll = () => {
   queryClient.invalidateQueries({ queryKey: ['activity'] });
 };
 
-/** Listens for changes to the signed-in user's money, and for prices. Returns whether it is connected. */
+/** Listens for changes to the signed-in user's money. Returns whether it is connected. */
 export const useLiveUpdates = (signedIn) => {
   const [connected, setConnected] = useState(false);
 
@@ -24,7 +24,6 @@ export const useLiveUpdates = (signedIn) => {
       onConnect: () => {
         setConnected(true);
         client.subscribe('/user/queue/events', refetchAll);
-        client.subscribe('/topic/prices', (message) => queryClient.setQueryData(['prices'], JSON.parse(message.body)));
         refetchAll(); // whatever happened while not connected
       },
       // Most often an expired access token; a new one is used on the next attempt

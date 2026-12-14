@@ -115,15 +115,15 @@ class AccountProtectionTest extends AuthTestSupport {
     void theScheduleLimitHoldsWhenRequestsArriveTogether() throws Exception {
         String name = newUsername();
         Browser browser = registered(name);
-        String schedule = json.writeValueAsString(Map.of("type", "WITHDRAW", "currency", "USD", "amount", 1,
+        String schedule = json.writeValueAsString(Map.of("type", "WITHDRAW", "amount", 1,
                 "cronExpression", "0 0 9 * * *"));
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(8);
         try {
             for (int i = 0; i < 19; i++) {
                 jdbc.update("insert into scheduled_transactions (user_id, type, currency, amount, cron_expression, "
-                        + "active, next_execution_time) select id, 'WITHDRAW', 'USD', 1, '0 0 9 * * *', true, "
-                        + "dateadd('DAY', 1, current_timestamp) from users where username = ?", name);
+                        + "active, next_execution_time) select id, 'WITHDRAW', 'INR', 1, '0 0 9 * * *', true, "
+                        + "current_timestamp + interval '1 day' from users where username = ?", name);
             }
             var answers = new ArrayList<Future<Integer>>();
             for (int i = 0; i < 8; i++) {
@@ -158,7 +158,7 @@ class AccountProtectionTest extends AuthTestSupport {
 
         for (String action : new String[]{"ANTI_PHISHING_SET", "TAX_EXPORT"}) {
             assertEquals(browser.address, jdbc.queryForObject(
-                    "select ip_address from audit_events where username = ? and action = ?",
+                    "select ip_address from audit_log where username = ? and action = ?",
                     String.class, name, action), action);
         }
     }

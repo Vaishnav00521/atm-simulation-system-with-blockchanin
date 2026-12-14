@@ -56,7 +56,7 @@ const AccountActivity = () => {
     ev.ipAddress?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const ACTION_FILTERS = ['', 'LOGIN', 'LOGOUT', 'DEPOSIT', 'WITHDRAW', 'TRANSFER', 'FAILED', 'WALLET', 'TOTP', 'WEBAUTHN'];
+  const ACTION_FILTERS = ['', 'LOGIN', 'LOGOUT', 'DEPOSIT', 'WITHDRAW', 'TRANSFER', 'FAILED', 'TOTP', 'WEBAUTHN'];
 
   return (
     <motion.div

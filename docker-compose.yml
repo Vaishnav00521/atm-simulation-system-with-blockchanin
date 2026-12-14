@@ -1,56 +1,35 @@
-# The whole application on this machine: MySQL, a local blockchain, the API and the frontend.
-#   cp .env.example .env     (then set DB_ROOT_PASSWORD, JWT_SECRET and VAULT_AES_KEY)
+# The whole application on this machine: PostgreSQL, the API and the frontend.
+#   cp .env.example .env     (then set DB_OWNER_PASSWORD, DB_PASSWORD, JWT_SECRET and VAULT_AES_KEY)
 #   docker compose up --build
 # Open http://localhost:5173. Everything is bound to this machine only.
+# For development, "docker compose up -d db" starts only the database.
 
 # Its own project name, so that it leaves containers from earlier set-ups of this folder alone
 name: global-atm
 
 services:
-  mysql-db:
-    image: mysql:8.0
+  db:
+    image: postgres:17-alpine
     environment:
-      MYSQL_DATABASE: atm_blockchain
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
-    # Room in memory for the busy part of the data (the default is 128 MB)
-    command: ["--innodb-buffer-pool-size=${DB_BUFFER_POOL:-512M}", "--max-connections=200"]
+      POSTGRES_DB: atm
+      # Owns the tables and runs the migrations. The API signs in as atm_app, which
+      # db/init creates and which cannot change the ledger.
+      POSTGRES_USER: atm_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${DB_SHARED_BUFFERS:-512MB}"]
     volumes:
-      - mysql-data:/var/lib/mysql
+      - pg-data:/var/lib/postgresql/data
+      # Run only when the database is first created
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     healthcheck:
       # Over TCP, which is only open once initialisation has finished
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "atm_owner", "-d", "atm"]
       interval: 5s
       timeout: 5s
       retries: 30
-
-  # A private development chain. Its state is kept so that payments stay consistent with the database.
-  anvil:
-    image: ghcr.io/foundry-rs/foundry:stable
-    user: root
-    entrypoint: ["anvil", "--host", "0.0.0.0", "--state", "/data/anvil.json", "--state-interval", "5"]
-    volumes:
-      - chain-data:/data
-    ports:
-      - "127.0.0.1:8545:8545"
-    healthcheck:
-      test: ["CMD", "cast", "block-number", "--rpc-url", "http://127.0.0.1:8545"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-
-  # Deploys and funds the contract, then exits. Its key is generated for this chain alone.
-  chain-setup:
-    image: node:22-alpine
-    working_dir: /app/tools
-    command: ["sh", "-c", "npm ci --no-audit --no-fund --silent && node deploy.mjs --env /shared/chain.env --rpc http://anvil:8545"]
-    volumes:
-      - ./tools:/app/tools
-      - /app/tools/node_modules
-      - ./contracts/src:/app/contracts/src:ro
-      - chain-env:/shared
-    depends_on:
-      anvil:
-        condition: service_healthy
 
   backend:
     build: .
@@ -59,17 +38,24 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     volumes:
-      - chain-env:/shared:ro
+      # The latest hash of the ledger, kept apart from the database
+      - ledger-checkpoints:/var/lib/atm
     environment:
       # prod: Flyway migrates the database, and startup fails if a secret is missing.
       # demo: new accounts get play money.
       SPRING_PROFILES_ACTIVE: prod,demo
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/atm_blockchain?sslMode=REQUIRED&serverTimezone=UTC
-      SPRING_DATASOURCE_USERNAME: root
-      DB_PASSWORD: ${DB_ROOT_PASSWORD}
+      DB_URL: jdbc:postgresql://db:5432/atm
+      DB_USER: atm_app
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_OWNER_USER: atm_owner
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       VAULT_AES_KEY: ${VAULT_AES_KEY:?set VAULT_AES_KEY in .env}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      APP_CURRENCY: ${APP_CURRENCY:-INR}
+      DEMO_OPENING_BALANCE: ${DEMO_OPENING_BALANCE:-100000.00}
+      DAILY_WITHDRAWAL_LIMIT: ${DAILY_WITHDRAWAL_LIMIT:-50000.00}
+      WEEKLY_WITHDRAWAL_LIMIT: ${WEEKLY_WITHDRAWAL_LIMIT:-200000.00}
       MAX_CONNECTIONS: ${MAX_CONNECTIONS:-70000}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-40}
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
@@ -79,20 +65,9 @@ services:
       APP_AUTH_COOKIE_SECURE: "false"
       WEBAUTHN_RP_ID: localhost
       WEBAUTHN_ORIGINS: http://localhost:5173
-      # The contract address and key written by chain-setup
-      SPRING_CONFIG_IMPORT: optional:file:/shared/chain.env[.properties]
-      ONCHAIN_ENABLED: "true"
-      WEB3_RPC_URL: http://anvil:8545
-      CHAIN_ID: "31337"
-      APP_CHAIN_NETWORKNAME: Local Anvil
-      APP_CHAIN_EXPLORERURL: ""
-      APP_CHAIN_CONFIRMATIONS: "1"
-      APP_CHAIN_POLLINTERVAL: PT3S
     depends_on:
-      mysql-db:
+      db:
         condition: service_healthy
-      chain-setup:
-        condition: service_completed_successfully
 
   frontend:
     build:
@@ -107,6 +82,5 @@ services:
         condition: service_healthy
 
 volumes:
-  mysql-data:
-  chain-data:
-  chain-env:
+  pg-data:
+  ledger-checkpoints:

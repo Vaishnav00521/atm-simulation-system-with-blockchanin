@@ -32,7 +32,7 @@ import java.util.Set;
 
 /**
  * Live updates over STOMP at /ws, on the same port as the API. A connection is signed in
- * with the access token, may listen to two destinations and may send nothing.
+ * with the access token, may listen to its own events and may send nothing.
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -40,9 +40,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     public static final String ENDPOINT = "/ws";
     public static final String USER_EVENTS = "/queue/events";
-    public static final String PRICES = "/topic/prices";
 
-    private static final Set<String> SUBSCRIBABLE = Set.of("/user" + USER_EVENTS, PRICES);
+    private static final Set<String> SUBSCRIBABLE = Set.of("/user" + USER_EVENTS);
     private static final String ADDRESS = "clientAddress";
 
     private final JwtUtil jwtUtil;
@@ -74,7 +73,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         heartbeats.setDaemon(true);
         heartbeats.initialize();
         // Heartbeats keep proxies from closing quiet connections
-        registry.enableSimpleBroker("/topic", "/queue")
+        registry.enableSimpleBroker("/queue")
                 .setHeartbeatValue(new long[]{25_000, 25_000})
                 .setTaskScheduler(heartbeats);
         registry.setUserDestinationPrefix("/user");

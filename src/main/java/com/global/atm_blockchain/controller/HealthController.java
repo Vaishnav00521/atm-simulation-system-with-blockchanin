@@ -14,7 +14,7 @@ public class HealthController {
     public ResponseEntity<Map<String, String>> healthCheck() {
         Map<String, String> response = new HashMap<>();
         response.put("status", "Online");
-        response.put("message", "Global ATM Blockchain Engine is running securely.");
+        response.put("message", "Global ATM is running.");
         response.put("environment", "Production");
         return ResponseEntity.ok(response);
     }

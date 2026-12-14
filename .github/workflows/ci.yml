@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      # Includes the MySQL migration tests, which use the runner's Docker
+      # The tests start a throwaway PostgreSQL with the runner's Docker
       - run: chmod +x mvnw && ./mvnw -B verify
 
   frontend:
@@ -36,16 +36,6 @@ jobs:
       - run: npm ci
       - run: npm run lint --workspace=atm-global-frontend
       - run: npm run build
-
-  contract:
-    name: Contract (forge test)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
-      - run: forge test
-        working-directory: contracts
 
   e2e:
     name: Browser tests (Playwright)

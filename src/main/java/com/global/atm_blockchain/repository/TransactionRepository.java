@@ -3,39 +3,45 @@ package com.global.atm_blockchain.repository;
 import com.global.atm_blockchain.model.Transaction;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Reading transactions. Every query is for one user, taken from the signed-in session, and
+ * covers money going out (payer) and coming in (payee).
+ */
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
 
-    List<Transaction> findByUser_UsernameOrderByTimestampDescIdDesc(String username);
+    String MINE = "(t.payer.id = :userId or t.payee.id = :userId)";
 
-    Optional<Transaction> findByIdAndUser_Username(Long id, String username);
+    @EntityGraph(attributePaths = {"payer", "payee"})
+    @Query("select t from Transaction t where " + MINE + " order by t.createdAt desc, t.id desc")
+    List<Transaction> findAllFor(@Param("userId") Long userId);
 
-    Optional<Transaction> findByUser_IdAndIdempotencyKey(Long userId, String idempotencyKey);
+    @EntityGraph(attributePaths = {"payer", "payee"})
+    @Query("select t from Transaction t where " + MINE + " order by t.createdAt desc, t.id desc limit 5")
+    List<Transaction> findLatestFor(@Param("userId") Long userId);
 
-    /** One user's history; a null filter means "any". */
-    @Query("select t from Transaction t where t.user.username = :username " +
-           "and (:currency is null or t.currency = :currency) " +
-           "and (:type is null or t.type = :type)")
-    Page<Transaction> search(@Param("username") String username,
-                             @Param("currency") String currency,
-                             @Param("type") String type,
-                             Pageable pageable);
+    @EntityGraph(attributePaths = {"payer", "payee"})
+    @Query("select t from Transaction t where t.id = :id and " + MINE)
+    Optional<Transaction> findByIdFor(@Param("id") Long id, @Param("userId") Long userId);
 
-    /** Money that left the user's account in one currency since a time. */
-    @Query("select coalesce(sum(t.amount), 0) from Transaction t " +
-           "where t.user.id = :userId and t.currency = :currency " +
-           "and t.direction = 'OUT' and t.status in ('SUCCESS', 'PENDING') and t.timestamp >= :since")
-    BigDecimal sumOutgoing(@Param("userId") Long userId,
-                           @Param("currency") String currency,
-                           @Param("since") LocalDateTime since);
+    /** One user's history; a null type means "any". */
+    @EntityGraph(attributePaths = {"payer", "payee"})
+    @Query(value = "select t from Transaction t where " + MINE + " and (:type is null or t.type = :type)",
+            countQuery = "select count(t) from Transaction t where " + MINE
+                    + " and (:type is null or t.type = :type)")
+    Page<Transaction> search(@Param("userId") Long userId, @Param("type") String type, Pageable pageable);
 
-    List<Transaction> findTop5ByUser_UsernameOrderByTimestampDescIdDesc(String username);
+    /** Money that left the user's account since a time. */
+    @Query("select coalesce(sum(t.amount), 0) from Transaction t "
+            + "where t.payer.id = :userId and t.createdAt >= :since")
+    BigDecimal sumOutgoing(@Param("userId") Long userId, @Param("since") Instant since);
 }

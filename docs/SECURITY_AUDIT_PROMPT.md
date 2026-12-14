@@ -245,27 +245,28 @@ Starting points only. Verify each, and look beyond them.
 
 ### Demo bank (`atm-blockchain`)
 
-Spring Boot, React, MySQL, a Solidity contract, an AI assistant.
+Spring Boot, React, PostgreSQL, a hash-chained double-entry ledger, an AI assistant.
 
 | Area | Look in |
 |---|---|
 | Sign-in, sessions, 2FA, passkeys, rate limits | `src/main/java/com/global/atm_blockchain/auth/`, `config/`, `util/` |
-| Payments and ledger | `payment/`, `account/`, `service/ScheduledTransactionService.java` |
-| Chain payouts and wallet linking | `chain/`, `contracts/src/`, `tools/deploy.mjs` |
+| Payments | `payment/`, `account/`, `service/ScheduledTransactionService.java` |
+| Ledger, hash chain, database rights | `ledger/`, `db/migration/`, `db/init/` |
 | Assistant | `assistant/`, `controller/AiController.java` |
 | Live updates | `realtime/` |
 | Encryption, audit, exports | `security/`, `export/`, `service/PdfReceiptService.java` |
 | Browser | `atm-global-frontend/src/` |
 | Deployment | `Dockerfile`, `docker-compose.yml`, `render.yaml`, both `vercel.json`, `.github/workflows/` |
 
-Must always be true: no balance goes negative; one request moves money once; a chain payout is never
-sent twice; the assistant cannot move money unconfirmed; live updates reach only their owner;
-production does not start without its secrets.
+Must always be true: no balance goes negative; one request moves money once; the application's
+database account cannot change the ledger or audit log; a changed ledger row fails verification; the
+assistant cannot move money unconfirmed; live updates reach only their owner; production does not
+start without its secrets.
 
 Look hard at: production uses a **cross-site** refresh cookie (`SameSite=None`) with CSRF protection
 off; pushing `main` deploys the live site.
 
-Run: `./mvnw verify`; `npm run test:e2e --workspace=atm-global-frontend`; `forge test` in `contracts/`.
+Run: `./mvnw verify` and `npm run test:e2e --workspace=atm-global-frontend` (both need Docker).
 
 ### Business app (`cashflow-platform`, its own folder and GitHub branch)
 

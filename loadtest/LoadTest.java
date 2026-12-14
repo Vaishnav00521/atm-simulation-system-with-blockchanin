@@ -32,7 +32,8 @@ import java.util.regex.Pattern;
  *
  *   java LoadTest.java app=atm|cashflow target=backend:8081 users=10000 ramp=100 hold=180
  *
- * Seed the accounts first (seed.sql beside this file, and in cashflow-platform/loadtest).
+ * Seed the accounts first: load0000001 onwards for the demo bank (no seed script for its
+ * PostgreSQL database yet), and cashflow-platform/loadtest for the business app.
  */
 public class LoadTest {
 
@@ -436,9 +437,8 @@ public class LoadTest {
             }
             signedIn.incrementAndGet();
             client.call("config", "GET", "/api/config", null);
-            client.call("price", "GET", "/api/prices/eth", null);
             client.call("balances", "GET", "/api/dashboard/metrics", null);
-            client.call("limits", "GET", "/api/prices/velocity", null);
+            client.call("limits", "GET", "/api/limits", null);
             client.call("history", "GET", "/api/transactions?page=0&size=10", null);
             live = new Live();
             live.open(client);
@@ -448,16 +448,14 @@ public class LoadTest {
                     client.call("balances", "GET", "/api/dashboard/metrics", null);
                 } else if (choice < 60) {
                     client.call("history", "GET", "/api/transactions?page=0&size=10", null);
-                } else if (choice < 72) {
-                    client.call("limits", "GET", "/api/prices/velocity", null);
-                } else if (choice < 80) {
-                    client.call("activity", "GET", "/api/audit/events?page=0&size=20", null);
+                } else if (choice < 77) {
+                    client.call("limits", "GET", "/api/limits", null);
                 } else if (choice < 87) {
-                    client.call("price", "GET", "/api/prices/eth", null);
+                    client.call("activity", "GET", "/api/audit/events?page=0&size=20", null);
                 } else if (choice < 92) {
                     client.call("schedules", "GET", "/api/schedules", null);
                 } else {
-                    String body = "{\"amount\":0.01,\"currency\":\"USD\"}";
+                    String body = "{\"amount\":0.01}";
                     String kind = "withdraw";
                     if (choice >= 97) {
                         int other = ThreadLocalRandom.current().nextInt(users) + offset;
@@ -465,7 +463,7 @@ public class LoadTest {
                             other = number == 0 ? 1 : number - 1;
                         }
                         kind = "transfer";
-                        body = "{\"amount\":0.01,\"currency\":\"USD\",\"recipient\":\"load"
+                        body = "{\"amount\":0.01,\"recipient\":\"load"
                                 + String.format("%07d", other + 1) + "\"}";
                     }
                     client.call(kind, "POST", "/api/payments/" + kind, body, "Idempotency-Key: " + UUID.randomUUID());

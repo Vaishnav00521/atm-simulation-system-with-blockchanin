@@ -1,6 +1,6 @@
 package com.global.atm_blockchain.dto;
 
-import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.model.ScheduledTransaction;
 
 import java.math.BigDecimal;
@@ -19,7 +19,7 @@ public record ScheduleResponse(
 
     public static ScheduleResponse from(ScheduledTransaction schedule) {
         return new ScheduleResponse(schedule.getId(), schedule.getType(), schedule.getCurrency(),
-                CurrencyCode.format(schedule.getAmount()), schedule.getTargetAddress(), schedule.getCronExpression(),
+                Money.format(schedule.getAmount()), schedule.getTargetAddress(), schedule.getCronExpression(),
                 schedule.getNextExecutionTime(), schedule.getActive());
     }
 }

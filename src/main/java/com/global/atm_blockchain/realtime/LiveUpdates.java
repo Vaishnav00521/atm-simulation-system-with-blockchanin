@@ -1,8 +1,6 @@
 package com.global.atm_blockchain.realtime;
 
 import com.global.atm_blockchain.payment.LedgerChanged;
-import com.global.atm_blockchain.service.PriceFeedService;
-import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -25,10 +23,5 @@ public class LiveUpdates {
     public void ledgerChanged(LedgerChanged change) {
         messaging.convertAndSendToUser(change.username(), WebSocketConfig.USER_EVENTS,
                 Map.of("type", change.type(), "status", change.status()));
-    }
-
-    @EventListener
-    public void pricesUpdated(PriceFeedService.PricesUpdated update) {
-        messaging.convertAndSend(WebSocketConfig.PRICES, update.prices());
     }
 }

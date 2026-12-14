@@ -53,7 +53,7 @@ class ErrorFormatWebTest {
     @Test
     void validationAndBadJsonUseTheSameFormat() throws Exception {
         mvc.perform(post("/api/schedules").with(user("alice")).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"WITHDRAW\",\"currency\":\"USD\",\"amount\":-1,\"cronExpression\":\"@daily\"}"))
+                        .content("{\"type\":\"WITHDRAW\",\"amount\":-1,\"cronExpression\":\"@daily\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("amount: must be greater than 0"));
 

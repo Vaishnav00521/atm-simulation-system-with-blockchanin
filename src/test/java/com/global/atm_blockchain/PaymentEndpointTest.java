@@ -1,7 +1,6 @@
 package com.global.atm_blockchain;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.global.atm_blockchain.account.CurrencyCode;
 import com.global.atm_blockchain.model.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -25,196 +24,205 @@ class PaymentEndpointTest extends ApiTestSupport {
 
     @Test
     void depositWithdrawAndTransferMoveMoneyAndAppearInHistory() throws Exception {
-        User alice = newUser("100", "1");
-        User bob = newUser("0", "0");
+        User alice = newUser("100");
+        User bob = newUser("0");
 
-        MockHttpServletResponse deposit = payment(alice, "deposit", newKey(), money("50.25", "USD"));
+        MockHttpServletResponse deposit = payment(alice, "deposit", newKey(), money("50.25"));
         assertStatus(200, deposit);
         assertAmount("150.25", body(deposit).path("balanceAfter"));
-        assertStatus(200, payment(alice, "withdraw", newKey(), money("0.25", "USD")));
-        MockHttpServletResponse transfer = payment(alice, "transfer", newKey(), transferTo(bob, "0.4", "ETH"));
+        assertEquals("INR", body(deposit).path("currency").asText());
+        assertStatus(200, payment(alice, "withdraw", newKey(), money("0.25")));
+        MockHttpServletResponse transfer = payment(alice, "transfer", newKey(), transferTo(bob, "40"));
         assertStatus(200, transfer);
 
-        assertBalance("150", alice, CurrencyCode.USD);
-        assertBalance("0.6", alice, CurrencyCode.ETH);
-        assertBalance("0.4", bob, CurrencyCode.ETH);
+        assertBalance("110", alice);
+        assertBalance("40", bob);
         assertLedgerMatchesBalances();
 
         JsonNode mine = history(alice, "").path("items");
-        assertEquals(List.of("TRANSFER", "WITHDRAW", "DEPOSIT", "OPENING", "OPENING"),
-                mine.findValuesAsText("type"));
+        assertEquals(List.of("TRANSFER", "WITHDRAW", "DEPOSIT", "OPENING"), mine.findValuesAsText("type"));
         assertEquals("OUT", mine.get(0).path("direction").asText());
         assertEquals(bob.getUsername(), mine.get(0).path("counterparty").asText());
 
+        // One movement, seen from the other side
         JsonNode theirs = history(bob, "").path("items");
-        assertEquals(1, theirs.size(), "bob sees only the incoming side");
+        assertEquals(1, theirs.size(), "bob sees only what came to him");
         assertEquals("IN", theirs.get(0).path("direction").asText());
         assertEquals(alice.getUsername(), theirs.get(0).path("counterparty").asText());
-        assertEquals(body(transfer).path("reference").asText() + "-IN", theirs.get(0).path("reference").asText());
+        assertEquals(body(transfer).path("reference").asText(), theirs.get(0).path("reference").asText());
 
         JsonNode metrics = body(send(alice, get("/api/dashboard/metrics")));
-        assertAmount("150.00", metrics.path("fiatBalance"));
-        assertAmount("0.60", metrics.path("cryptoBalance"));
+        assertAmount("110.00", metrics.path("balance"));
+        assertEquals("INR", metrics.path("currency").asText());
     }
 
     @Test
     void historyIsPagedAndFiltered() throws Exception {
-        User user = newUser("100", "1");
+        User user = newUser("100");
         for (int i = 1; i <= 5; i++) {
-            assertStatus(200, payment(user, "withdraw", newKey(), money(String.valueOf(i), "USD")));
+            assertStatus(200, payment(user, "withdraw", newKey(), money(String.valueOf(i))));
         }
 
         JsonNode second = history(user, "?size=2&page=1");
-        assertEquals(7, second.path("totalElements").asInt());
-        assertEquals(4, second.path("totalPages").asInt());
+        assertEquals(6, second.path("totalElements").asInt());
+        assertEquals(3, second.path("totalPages").asInt());
         assertAmount("3.00", second.path("items").get(0).path("amount"));
-        assertEquals(1, history(user, "?currency=ETH").path("totalElements").asInt());
-        assertEquals(5, history(user, "?type=WITHDRAW&currency=USD").path("totalElements").asInt());
+        assertEquals(1, history(user, "?type=OPENING").path("totalElements").asInt());
+        assertEquals(5, history(user, "?type=WITHDRAW").path("totalElements").asInt());
         assertEquals(100, history(user, "?size=100000&page=-4").path("size").asInt());
-        assertStatus(400, send(user, get("/api/transactions?currency=XYZ")));
+        assertStatus(400, send(user, get("/api/transactions?type=XYZ")));
     }
 
     @Test
     void badRequestsAreRefusedAndMoveNothing() throws Exception {
-        User user = newUser("100", "1");
-        User other = newUser("0", "0");
+        User user = newUser("100");
+        User other = newUser("0");
 
-        assertStatus(400, payment(user, "withdraw", null, money("1", "USD")));
-        assertStatus(400, payment(user, "withdraw", "has space", money("1", "USD")));
-        assertStatus(400, payment(user, "withdraw", "schedule/1/x", money("1", "USD")));
-        assertStatus(400, payment(user, "withdraw", "k".repeat(101), money("1", "USD")));
-        assertStatus(400, payment(user, "deposit", newKey(), money("-5", "USD")));
-        assertStatus(400, payment(user, "deposit", newKey(), money("0", "USD")));
-        assertStatus(400, payment(user, "deposit", newKey(), money("1", "XYZ")));
-        assertStatus(400, payment(user, "deposit", newKey(), "{\"currency\":\"USD\"}"));
-        assertRefused(400, "amount: USD allows at most 2 decimal places",
-                payment(user, "deposit", newKey(), money("1.001", "USD")));
-        assertRefused(400, "amount: is too large",
-                payment(user, "deposit", newKey(), money("1e16", "USD")));
-        assertRefused(422, "Insufficient USD balance.",
-                payment(user, "withdraw", newKey(), money("100.01", "USD")));
+        assertStatus(400, payment(user, "withdraw", null, money("1")));
+        assertStatus(400, payment(user, "withdraw", "has space", money("1")));
+        assertStatus(400, payment(user, "withdraw", "schedule/1/x", money("1")));
+        assertStatus(400, payment(user, "withdraw", "k".repeat(101), money("1")));
+        assertStatus(400, payment(user, "deposit", newKey(), money("-5")));
+        assertStatus(400, payment(user, "deposit", newKey(), money("0")));
+        assertStatus(400, payment(user, "deposit", newKey(), "{}"));
+        assertRefused(400, "currency: only INR is supported",
+                payment(user, "deposit", newKey(), "{\"amount\":1,\"currency\":\"USD\"}"));
+        assertRefused(400, "amount: INR allows at most 2 decimal places",
+                payment(user, "deposit", newKey(), money("1.001")));
+        assertRefused(400, "amount: is too large", payment(user, "deposit", newKey(), money("1e16")));
+        assertRefused(422, "Insufficient INR balance.", payment(user, "withdraw", newKey(), money("100.01")));
         assertRefused(400, "You cannot transfer to yourself.",
-                payment(user, "transfer", newKey(), transferTo(user, "1", "USD")));
+                payment(user, "transfer", newKey(), transferTo(user, "1")));
         assertRefused(404, "Recipient not found", payment(user, "transfer", newKey(),
-                "{\"amount\":1,\"currency\":\"USD\",\"recipient\":\"nobody-here\"}"));
-        assertStatus(400, payment(user, "transfer", newKey(), money("1", "USD")));
-        assertStatus(422, payment(user, "transfer", newKey(), transferTo(other, "101", "USD")));
+                "{\"amount\":1,\"recipient\":\"nobody-here\"}"));
+        assertStatus(400, payment(user, "transfer", newKey(), money("1")));
+        assertStatus(422, payment(user, "transfer", newKey(), transferTo(other, "101")));
 
-        assertBalance("100", user, CurrencyCode.USD);
-        assertEquals(2, history(user, "").path("totalElements").asInt(), "only the opening entries");
+        assertBalance("100", user);
+        assertEquals(1, history(user, "").path("totalElements").asInt(), "only the opening entry");
         assertLedgerMatchesBalances();
     }
 
     @Test
-    void smallEthAmountsAreExactAndWrittenPlainly() throws Exception {
-        User user = newUser("0", "0");
+    void amountsAreWrittenPlainlyWithTwoDecimals() throws Exception {
+        User user = newUser("0");
 
-        MockHttpServletResponse response = payment(user, "deposit", newKey(), money("0.000000000000000001", "ETH"));
+        MockHttpServletResponse response = payment(user, "deposit", newKey(), money("1e5"));
 
         assertStatus(200, response);
-        assertTrue(response.getContentAsString().contains("\"amount\":0.000000000000000001"),
-                response.getContentAsString());
-        assertBalance("0.000000000000000001", user, CurrencyCode.ETH);
+        assertTrue(response.getContentAsString().contains("\"amount\":100000.00"), response.getContentAsString());
+        assertBalance("100000", user);
     }
 
     @Test
     void aRetryReturnsTheFirstResultAndMovesMoneyOnce() throws Exception {
-        User user = newUser("100", "0");
-        User other = newUser("100", "0");
+        User user = newUser("100");
+        User other = newUser("100");
         String key = newKey();
 
-        MockHttpServletResponse first = payment(user, "withdraw", key, money("40", "USD"));
-        MockHttpServletResponse retry = payment(user, "withdraw", key, money("40.00", "USD"));
+        MockHttpServletResponse first = payment(user, "withdraw", key, money("40"));
+        MockHttpServletResponse retry = payment(user, "withdraw", key, money("40.00"));
 
         assertStatus(200, retry);
         assertEquals("false", first.getHeader("Idempotent-Replayed"));
         assertEquals("true", retry.getHeader("Idempotent-Replayed"));
-        assertEquals(body(first).path("id").asLong(), body(retry).path("id").asLong());
-        assertAmount("60.00", body(retry).path("balanceAfter"));
-        assertBalance("60", user, CurrencyCode.USD);
+        assertEquals(body(first), body(retry), "the first result, unchanged");
+        assertBalance("60", user);
 
         String reused = "This Idempotency-Key was already used for a different request.";
-        assertRefused(422, reused, payment(user, "withdraw", key, money("41", "USD")));
-        assertRefused(422, reused, payment(user, "deposit", key, money("40", "USD")));
-        assertRefused(422, reused, payment(user, "transfer", key, transferTo(other, "40", "USD")));
+        assertRefused(409, reused, payment(user, "withdraw", key, money("41")));
+        assertRefused(409, reused, payment(user, "deposit", key, money("40")));
+        assertRefused(409, reused, payment(user, "transfer", key, transferTo(other, "40")));
 
         // Keys belong to a user: the same text from someone else is a new request
-        assertStatus(200, payment(other, "withdraw", key, money("40", "USD")));
-        assertBalance("60", other, CurrencyCode.USD);
+        assertStatus(200, payment(other, "withdraw", key, money("40")));
+        assertBalance("60", other);
     }
 
     @Test
     void aRefusedRequestCanBeRetriedWithTheSameKey() throws Exception {
-        User user = newUser("10", "0");
+        User user = newUser("10");
         String key = newKey();
 
-        assertStatus(422, payment(user, "withdraw", key, money("20", "USD")));
-        assertStatus(200, payment(user, "deposit", newKey(), money("20", "USD")));
-        assertStatus(200, payment(user, "withdraw", key, money("20", "USD")));
+        assertStatus(422, payment(user, "withdraw", key, money("20")));
+        assertStatus(200, payment(user, "deposit", newKey(), money("20")));
+        assertStatus(200, payment(user, "withdraw", key, money("20")));
 
-        assertBalance("10", user, CurrencyCode.USD);
+        assertBalance("10", user);
     }
 
     @Test
-    void dailyLimitsAreSeparatePerCurrencyAndCountTransfers() throws Exception {
-        User user = newUser("20000", "3");
-        User friend = newUser("0", "0");
+    void theRecipientsNameIsNotCaseSensitive() throws Exception {
+        User user = newUser("10");
+        User friend = newNamedUser("Meera-" + newKey().substring(0, 6), "0");
 
-        assertStatus(200, payment(user, "deposit", newKey(), money("90000", "USD")));
-        assertStatus(200, payment(user, "withdraw", newKey(), money("3000", "USD")));
-        assertStatus(200, payment(user, "transfer", newKey(), transferTo(friend, "2000", "USD")));
+        assertStatus(200, payment(user, "transfer", newKey(), "{\"amount\":4,\"recipient\":\""
+                + friend.getUsername().toUpperCase(java.util.Locale.ROOT) + "\"}"));
 
-        MockHttpServletResponse over = payment(user, "withdraw", newKey(), money("0.01", "USD"));
+        assertBalance("4", friend);
+        assertEquals(friend.getUsername(), history(user, "").path("items").get(0).path("counterparty").asText());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> newNamedUser(friend.getUsername().toLowerCase(java.util.Locale.ROOT), "0"),
+                "a look-alike name cannot be registered");
+    }
+
+    @Test
+    void theDailyLimitCountsWithdrawalsAndTransfers() throws Exception {
+        User user = newUser("200000");
+        User friend = newUser("0");
+
+        assertStatus(200, payment(user, "deposit", newKey(), money("90000")));
+        assertStatus(200, payment(user, "withdraw", newKey(), money("30000")));
+        assertStatus(200, payment(user, "transfer", newKey(), transferTo(friend, "20000")));
+
+        MockHttpServletResponse over = payment(user, "withdraw", newKey(), money("0.01"));
         assertStatus(429, over);
         assertEquals("VELOCITY_LIMIT_EXCEEDED", body(over).path("code").asText());
-        assertEquals("USD", body(over).path("currency").asText());
-        assertEquals(5000, body(over).path("dailyUsed").asInt());
-        assertStatus(429, payment(user, "transfer", newKey(), transferTo(friend, "1", "USD")));
-        assertStatus(200, payment(user, "deposit", newKey(), money("1", "USD")));
+        assertEquals("INR", body(over).path("currency").asText());
+        assertEquals(50000, body(over).path("dailyUsed").asInt());
+        assertStatus(429, payment(user, "transfer", newKey(), transferTo(friend, "1")));
+        assertStatus(200, payment(user, "deposit", newKey(), money("1")));
 
-        // ETH has its own allowance of 1.5, untouched by the USD spending
-        assertStatus(200, payment(user, "withdraw", newKey(), money("1", "ETH")));
-        assertStatus(429, payment(user, "transfer", newKey(), transferTo(friend, "0.500000001", "ETH")));
-        assertStatus(200, payment(user, "transfer", newKey(), transferTo(friend, "0.5", "ETH")));
-
-        JsonNode usage = body(send(user, get("/api/prices/velocity")));
-        assertEquals(5000, usage.path("fiatDailyUsed").asInt());
-        assertAmount("1.50", usage.path("cryptoDailyUsed"));
+        JsonNode usage = body(send(user, get("/api/limits")));
+        assertEquals(50000, usage.path("dailyUsed").asInt());
+        assertEquals(50000, usage.path("dailyLimit").asInt());
+        assertEquals(200000, usage.path("weeklyLimit").asInt());
 
         // Money received does not count against the receiver
-        assertStatus(200, payment(friend, "withdraw", newKey(), money("2000", "USD")));
+        assertStatus(200, payment(friend, "withdraw", newKey(), money("20000")));
     }
 
     @Test
     void theWeeklyLimitCountsSevenDays() throws Exception {
-        User user = newUser("50000", "0");
+        User user = newUser("500000");
         List<Long> made = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            MockHttpServletResponse response = payment(user, "withdraw", newKey(), money("5000", "USD"));
+            MockHttpServletResponse response = payment(user, "withdraw", newKey(), money("50000"));
             assertStatus(200, response);
             made.add(body(response).path("id").asLong());
             // Out of the 24-hour window, still inside the week
-            jdbc.update("update transactions set timestamp = dateadd('DAY', -2, timestamp) where id = ?",
-                    made.get(i));
+            tamper("transactions", "update transactions set created_at = created_at - interval '2 days' "
+                    + "where id = ?", made.get(i));
         }
 
-        MockHttpServletResponse over = payment(user, "withdraw", newKey(), money("1", "USD"));
+        MockHttpServletResponse over = payment(user, "withdraw", newKey(), money("1"));
         assertStatus(429, over);
-        assertTrue(body(over).path("message").asText().startsWith("Weekly USD limit exceeded"));
+        assertTrue(body(over).path("message").asText().startsWith("Weekly INR limit exceeded"));
 
-        jdbc.update("update transactions set timestamp = dateadd('DAY', -8, timestamp) where id = ?", made.get(0));
-        assertStatus(200, payment(user, "withdraw", newKey(), money("1", "USD")));
+        tamper("transactions", "update transactions set created_at = created_at - interval '8 days' where id = ?",
+                made.get(0));
+        assertStatus(200, payment(user, "withdraw", newKey(), money("1")));
     }
 
     @Test
     void paymentsAndRefusalsAreAudited() throws Exception {
-        User user = newUser("10", "0");
+        User user = newUser("10");
 
-        payment(user, "withdraw", newKey(), money("4", "USD"));
-        payment(user, "withdraw", newKey(), money("400", "USD"));
+        payment(user, "withdraw", newKey(), money("4"));
+        payment(user, "withdraw", newKey(), money("400"));
 
         List<String> events = jdbc.queryForList(
-                "select concat(action, ' ', outcome) from audit_events where username = ? order by id",
+                "select concat(action, ' ', outcome) from audit_log where username = ? order by id",
                 String.class, user.getUsername());
         assertEquals(List.of("WITHDRAW SUCCESS", "WITHDRAW_FAILED FAILURE"), events);
     }

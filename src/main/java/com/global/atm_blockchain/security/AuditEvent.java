@@ -10,12 +10,11 @@ import java.time.LocalDateTime;
  * ║   Defense: Immutable, timestamped log of every financial op  ║
  * ╚══════════════════════════════════════════════════════════════╝
  *
- * Every financial mutation (deposit, withdraw, AI query with balance data,
- * ETH transaction) generates an AuditEvent record.
- * Records are append-only — there is no UPDATE or DELETE endpoint.
+ * Every financial mutation generates an AuditEvent record. The database refuses to
+ * update or delete them.
  */
 @Entity
-@Table(name = "audit_events")
+@Table(name = "audit_log")
 public class AuditEvent {
 
     @Id
@@ -29,7 +28,7 @@ public class AuditEvent {
     private String action; // e.g., "DEPOSIT", "WITHDRAW", "ETH_TRANSFER", "LOGIN", "LOGOUT", "RATE_LIMIT_BREACH"
 
     @Column
-    private String detail; // e.g., "Amount: 500 USD", "TxHash: 0xabc..."
+    private String detail; // e.g., "Amount: INR 500.00 | Ref: TXN-..."
 
     @Column(nullable = false)
     private String ipAddress;
@@ -37,7 +36,7 @@ public class AuditEvent {
     @Column(nullable = false)
     private String outcome; // "SUCCESS" or "FAILURE"
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime timestamp = LocalDateTime.now();
 
     // ========================

@@ -70,13 +70,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             boolean allowedNow = take(response, "payments|" + ip, allowed.paymentsPerIp(), MINUTE, path)
                     && (account == null || take(response, "payments-account|" + account,
                     allowed.paymentsPerAccount(), MINUTE, path));
-            // These two cost the operator something, so they also have a ceiling for everyone together
+            // The assistant costs the operator something, so it also has a ceiling for everyone together
             if (allowedNow && account != null && path.startsWith("/api/ai/")) {
                 return take(response, "ai|" + account, allowed.aiPerAccountPerDay(), DAY, path)
                         && take(response, "ai", allowed.aiPerDay(), DAY, path);
-            }
-            if (allowedNow && path.startsWith("/api/chain/withdrawals")) {
-                return take(response, "chain-payouts", allowed.chainPayoutsPerDay(), DAY, path);
             }
             return allowedNow;
         }
@@ -91,8 +88,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     private static boolean movesMoney(String path) {
-        return path.startsWith("/api/payments/") || path.startsWith("/api/chain/") || path.startsWith("/api/wallet/")
-                || path.startsWith("/api/schedules") || path.startsWith("/api/ai/");
+        return path.startsWith("/api/payments/") || path.startsWith("/api/schedules") || path.startsWith("/api/ai/");
     }
 
     private boolean take(HttpServletResponse response, String key, int capacity, Duration period, String path)

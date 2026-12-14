@@ -18,9 +18,10 @@ public class ScheduledTransaction {
 
     private String type; // DEPOSIT, WITHDRAW, TRANSFER
     
-    private String currency; // "USD", "ETH", etc.
+    @Column(length = 3)
+    private String currency;
 
-    @Column(precision = 38, scale = 18)
+    @Column(precision = 19, scale = 2)
     private BigDecimal amount;
 
     private String targetAddress; // recipient's username, for transfers

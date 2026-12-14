@@ -12,14 +12,18 @@ services:
       # demo: play money and free deposits. Without it nobody can fund an account.
       - key: SPRING_PROFILES_ACTIVE
         value: prod,demo
-      # The MySQL database
-      - key: DB_HOST
-        sync: false
-      - key: DB_PORT
+      # PostgreSQL. Run db/init/01-app-user.sql once, as the owner, before the first start.
+      # DB_URL looks like jdbc:postgresql://<host>/<database>?sslmode=verify-full
+      - key: DB_URL
         sync: false
       - key: DB_USER
-        sync: false
+        value: atm_app
       - key: DB_PASSWORD
+        sync: false
+      # The owner: used only by the migrations
+      - key: DB_OWNER_USER
+        sync: false
+      - key: DB_OWNER_PASSWORD
         sync: false
       # Secrets. VAULT_AES_KEY must be the key existing rows were encrypted with.
       - key: JWT_SECRET
@@ -34,13 +38,4 @@ services:
       - key: WEBAUTHN_RP_ID
         sync: false
       - key: WEBAUTHN_ORIGINS
-        sync: false
-      # On-chain withdrawals on Sepolia: off until the contract is deployed
-      - key: ONCHAIN_ENABLED
-        value: "false"
-      - key: WEB3_RPC_URL
-        sync: false
-      - key: ETH_CONTRACT_ADDRESS
-        sync: false
-      - key: ETH_PRIVATE_KEY
         sync: false

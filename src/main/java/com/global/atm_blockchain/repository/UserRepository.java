@@ -12,7 +12,9 @@ import java.util.Optional;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
-    Optional<User> findByUsername(String username);
+    /** Ignores case, like the unique index: "Asha" and "asha" are one person. */
+    @Query("select u from User u where lower(u.username) = lower(:username)")
+    Optional<User> findByUsername(@Param("username") String username);
 
     Optional<User> findByWebauthnUserHandle(byte[] webauthnUserHandle);
 

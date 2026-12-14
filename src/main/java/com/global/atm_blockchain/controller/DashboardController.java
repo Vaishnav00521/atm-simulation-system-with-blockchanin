@@ -1,7 +1,7 @@
 package com.global.atm_blockchain.controller;
 
 import com.global.atm_blockchain.account.AccountService;
-import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.dto.DashboardMetrics;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.User;
@@ -19,10 +19,12 @@ public class DashboardController {
 
     private final UserRepository userRepository;
     private final AccountService accounts;
+    private final Money money;
 
-    public DashboardController(UserRepository userRepository, AccountService accounts) {
+    public DashboardController(UserRepository userRepository, AccountService accounts, Money money) {
         this.userRepository = userRepository;
         this.accounts = accounts;
+        this.money = money;
     }
 
     @GetMapping("/metrics")
@@ -30,7 +32,6 @@ public class DashboardController {
         User user = userRepository.findByUsername(principal.getName())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
 
-        return new DashboardMetrics(accounts.balance(user.getId(), CurrencyCode.USD),
-                accounts.balance(user.getId(), CurrencyCode.ETH));
+        return new DashboardMetrics(accounts.balance(user.getId()), money.currency());
     }
 }

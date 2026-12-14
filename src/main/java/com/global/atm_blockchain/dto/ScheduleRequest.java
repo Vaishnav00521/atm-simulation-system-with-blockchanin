@@ -13,9 +13,8 @@ import java.math.BigDecimal;
 public record ScheduleRequest(
         @NotNull @Pattern(regexp = "DEPOSIT|WITHDRAW|TRANSFER", message = "must be DEPOSIT, WITHDRAW or TRANSFER")
         String type,
-        @NotNull @Pattern(regexp = "USD|ETH", message = "must be USD or ETH")
-        String currency,
-        @NotNull @Positive @Digits(integer = 15, fraction = 18)
+        String currency,        // may be left out; there is only one
+        @NotNull @Positive @Digits(integer = 15, fraction = 2)
         BigDecimal amount,
         @Size(max = 100)
         String targetAddress,   // recipient's username, for TRANSFER

@@ -4,7 +4,7 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: npm
-    directories: ["/", "/tools"]
+    directories: ["/"]
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directories: ["/", "/atm-global-frontend"]

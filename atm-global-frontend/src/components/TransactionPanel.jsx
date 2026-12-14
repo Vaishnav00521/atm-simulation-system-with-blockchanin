@@ -19,7 +19,6 @@ const INPUT = 'bg-black border border-zinc-800 text-white px-4 py-3 rounded-xl f
 const TransactionPanel = () => {
   const [action, setAction] = useState('withdraw');
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState('USD');
   const [recipient, setRecipient] = useState('');
   const [operation, setOperation] = useState(null);
   const [problem, setProblem] = useState('');
@@ -28,6 +27,8 @@ const TransactionPanel = () => {
   // Deposits make money from nothing, so the server allows them only in a demonstration
   const canDeposit = useConfig().data?.demoDeposits;
   const { privacyMode } = useGlobal();
+  const currency = balances.data?.currency;
+  const balance = balances.data?.balance;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -44,8 +45,8 @@ const TransactionPanel = () => {
     const started = { id, action, title: ACTIONS[action].label, amount: formatAmount(amount, currency) };
     setOperation({ ...started, status: 'pending' });
     const body = action === 'transfer'
-      ? { amount, currency, recipient: recipient.trim() }
-      : { amount, currency };
+      ? { amount, recipient: recipient.trim() }
+      : { amount };
     try {
       const transaction = await post(`/api/payments/${action}`, body);
       setOperation({ ...started, status: 'done', transaction });
@@ -55,8 +56,6 @@ const TransactionPanel = () => {
     }
     refreshMoney();
   };
-
-  const balance = currency === 'ETH' ? balances.data?.cryptoBalance : balances.data?.fiatBalance;
 
   return (
     <section className="bg-zinc-950 border border-zinc-800 p-6 rounded-3xl shadow-xl">
@@ -91,10 +90,6 @@ const TransactionPanel = () => {
 
       <form onSubmit={submit} className="flex flex-col lg:flex-row gap-3" noValidate>
         <input aria-label="Amount" type="number" inputMode="decimal" step="any" min="0" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${INPUT} lg:max-w-xs`} />
-        <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={`${INPUT} lg:max-w-32`}>
-          <option value="USD">USD</option>
-          <option value="ETH">ETH</option>
-        </select>
         {action === 'transfer' && (
           <input aria-label="Recipient username" type="text" placeholder="Recipient username" value={recipient} onChange={(e) => setRecipient(e.target.value)} className={`${INPUT} lg:max-w-xs`} autoComplete="off" />
         )}

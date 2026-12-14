@@ -1,6 +1,5 @@
 package com.global.atm_blockchain;
 
-import com.global.atm_blockchain.account.CurrencyCode;
 import com.global.atm_blockchain.auth.SessionService;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.payment.PaymentType;
@@ -63,8 +62,8 @@ class LiveUpdatesTest extends LedgerTestSupport {
 
     @Test
     void bothSidesOfATransferAreToldWhenItHasHappened() throws Exception {
-        User sender = newUser("50", "0");
-        User recipient = newUser("0", "0");
+        User sender = newUser("50");
+        User recipient = newUser("0");
         Listener senderListener = new Listener();
         Listener recipientListener = new Listener();
         StompSession senderSession = connect(sender, senderListener);
@@ -73,7 +72,7 @@ class LiveUpdatesTest extends LedgerTestSupport {
         recipientSession.subscribe("/user/queue/events", recipientListener);
         Thread.sleep(300); // the broker registers subscriptions asynchronously
 
-        pay(sender, PaymentType.TRANSFER, CurrencyCode.USD, "5", recipient.getUsername(), newKey());
+        pay(sender, PaymentType.TRANSFER, "5", recipient.getUsername(), newKey());
 
         Map<?, ?> sent = senderListener.received.poll(5, TimeUnit.SECONDS);
         Map<?, ?> arrived = recipientListener.received.poll(5, TimeUnit.SECONDS);
@@ -90,7 +89,7 @@ class LiveUpdatesTest extends LedgerTestSupport {
         assertThrows(ExecutionException.class, () -> connect((String) null, new Listener(), null));
         assertThrows(ExecutionException.class, () -> connect("Bearer nonsense", new Listener(), null));
 
-        User user = newUser("1", "0");
+        User user = newUser("1");
         String bearer = Bearer.of(sessions, user, LOCALHOST);
         sessions.revokeAll(user.getId());
         assertThrows(ExecutionException.class, () -> connect(bearer, new Listener(), null));
@@ -98,16 +97,16 @@ class LiveUpdatesTest extends LedgerTestSupport {
 
     @Test
     void anotherSiteCannotOpenTheSocket() {
-        User user = newUser("1", "0");
+        User user = newUser("1");
 
         assertThrows(ExecutionException.class,
                 () -> connect(Bearer.of(sessions, user, LOCALHOST), new Listener(), "https://evil.example"));
     }
 
     @Test
-    void onlyOwnEventsAndPricesMayBeHeardAndNothingSent() throws Exception {
-        User user = newUser("1", "0");
-        for (String destination : new String[]{"/queue/events", "/topic/other", "/queue/events-userabc"}) {
+    void onlyOwnEventsMayBeHeardAndNothingSent() throws Exception {
+        User user = newUser("1");
+        for (String destination : new String[]{"/queue/events", "/topic/prices", "/queue/events-userabc"}) {
             Listener listener = new Listener();
             StompSession session = connect(user, listener);
             session.subscribe(destination, listener);

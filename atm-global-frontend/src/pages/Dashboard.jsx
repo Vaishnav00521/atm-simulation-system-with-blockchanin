@@ -1,9 +1,9 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Coins, DollarSign, RefreshCw, Server, TrendingUp, Wallet } from 'lucide-react';
-import { refreshMoney, useBalances, useLimits, usePrices } from '../api/queries';
+import { CalendarDays, Clock, RefreshCw, Server, Wallet } from 'lucide-react';
+import { refreshMoney, useBalances, useLimits } from '../api/queries';
 import { useSecurityShield } from '../hooks/useSecurityShield';
-import { formatAmount, formatTime } from '../format';
+import { formatAmount } from '../format';
 import { useGlobal } from '../global';
 import TransactionPanel from '../components/TransactionPanel';
 import TransactionHistory from '../components/TransactionHistory';
@@ -38,15 +38,12 @@ const Dashboard = () => {
   const { privacyMode, live } = useGlobal();
   const { privacyActive, unlock } = useSecurityShield(120_000);
   const balances = useBalances();
-  const prices = usePrices();
   const limits = useLimits();
 
-  const usd = balances.data?.fiatBalance;
-  const eth = balances.data?.cryptoBalance;
-  const price = prices.data?.lastUpdated ? prices.data.usd : undefined;
-  const money = (value, currency) => (value === undefined ? '—' : privacyMode ? '••••' : formatAmount(value, currency));
-  const total = usd === undefined || price === undefined ? undefined : usd + eth * price;
+  const currency = balances.data?.currency;
   const usage = limits.data;
+  const money = (value) => (value === undefined ? '—' : privacyMode ? '••••' : formatAmount(value, currency));
+  const left = (limit, used) => (usage ? Math.max(0, limit - used) : undefined);
 
   return (
     <>
@@ -64,29 +61,23 @@ const Dashboard = () => {
             <h2 className="text-3xl font-black text-white tracking-tight flex items-center gap-3">
               <Server className="text-emerald-500 w-8 h-8" /> Dashboard
             </h2>
-            <p className="text-sm text-zinc-500 mt-2">Your balances and every movement on your account. Demonstration money only.</p>
+            <p className="text-sm text-zinc-500 mt-2">Your balance and every movement on your account. Demonstration money only.</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-2 bg-black border border-zinc-800 px-4 py-2 rounded-xl text-xs font-bold text-zinc-300 uppercase tracking-widest" role="status">
               <span className={`w-2.5 h-2.5 rounded-full ${live ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
               {live ? 'Live' : 'Connecting'}
             </span>
-            <button type="button" onClick={() => { refreshMoney(); prices.refetch(); }} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-bold">
+            <button type="button" onClick={() => refreshMoney()} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-bold">
               <RefreshCw size={16} className={balances.isFetching ? 'animate-spin' : ''} /> Refresh
             </button>
           </div>
         </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <Stat title="USD balance" value={money(usd, 'USD')} icon={<DollarSign size={14} />} />
-          <Stat title="ETH balance" value={money(eth, 'ETH')} icon={<Coins size={14} />} />
-          <Stat
-            title="ETH price"
-            value={price === undefined ? '—' : formatAmount(price, 'USD')}
-            note={price === undefined ? 'No price yet' : `CoinGecko, ${formatTime(prices.data.lastUpdated)}`}
-            icon={<TrendingUp size={14} />}
-          />
-          <Stat title="Total in USD" value={money(total, 'USD')} note="USD plus ETH at that price" icon={<Wallet size={14} />} />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Stat title="Account balance" value={money(balances.data?.balance)} icon={<Wallet size={14} />} />
+          <Stat title="Left to withdraw today" value={money(left(usage?.dailyLimit, usage?.dailyUsed))} note="Withdrawals and transfers, last 24 hours" icon={<Clock size={14} />} />
+          <Stat title="Left this week" value={money(left(usage?.weeklyLimit, usage?.weeklyUsed))} note="Last 7 days" icon={<CalendarDays size={14} />} />
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
@@ -95,10 +86,8 @@ const Dashboard = () => {
             <h3 className="font-bold text-white">Withdrawal limits</h3>
             {usage ? (
               <>
-                <Limit name="USD today" used={usage.fiatDailyUsed} limit={usage.fiatDailyLimit} currency="USD" privacyMode={privacyMode} />
-                <Limit name="USD this week" used={usage.fiatWeeklyUsed} limit={usage.fiatWeeklyLimit} currency="USD" privacyMode={privacyMode} />
-                <Limit name="ETH today" used={usage.cryptoDailyUsed} limit={usage.cryptoDailyLimit} currency="ETH" privacyMode={privacyMode} />
-                <Limit name="ETH this week" used={usage.cryptoWeeklyUsed} limit={usage.cryptoWeeklyLimit} currency="ETH" privacyMode={privacyMode} />
+                <Limit name="Last 24 hours" used={usage.dailyUsed} limit={usage.dailyLimit} currency={usage.currency} privacyMode={privacyMode} />
+                <Limit name="Last 7 days" used={usage.weeklyUsed} limit={usage.weeklyLimit} currency={usage.currency} privacyMode={privacyMode} />
               </>
             ) : <p className="text-sm text-zinc-500">Loading…</p>}
           </section>

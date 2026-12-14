@@ -1,10 +1,10 @@
 package com.global.atm_blockchain.controller;
 
-import com.global.atm_blockchain.account.CurrencyCode;
 import com.global.atm_blockchain.account.RegistrationService;
 import com.global.atm_blockchain.auth.*;
 import com.global.atm_blockchain.common.ClientIpResolver;
 import com.global.atm_blockchain.config.properties.AppProperties;
+import com.global.atm_blockchain.config.properties.LedgerProperties;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.UserRepository;
@@ -51,13 +51,14 @@ public class AuthController {
     private final AuditLogService auditLogService;
     private final ClientIpResolver clientIpResolver;
     private final RegistrationService registrationService;
-    private final boolean demoBalances;
+    private final BigDecimal openingBalance;
 
     public AuthController(UserRepository userRepository, PasswordEncoder passwordEncoder,
                           PasswordConfirmation passwords, TwoFactorService twoFactor, SessionService sessions,
                           RefreshCookies cookies, LoginCompletion loginCompletion, AntiPhishingPhrases phrases,
                           RateLimits limits, AuditLogService auditLogService, ClientIpResolver clientIpResolver,
-                          RegistrationService registrationService, AppProperties properties) {
+                          RegistrationService registrationService, AppProperties properties,
+                          LedgerProperties ledger) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwords = passwords;
@@ -70,7 +71,7 @@ public class AuthController {
         this.auditLogService = auditLogService;
         this.clientIpResolver = clientIpResolver;
         this.registrationService = registrationService;
-        this.demoBalances = properties.features().demoBalances();
+        this.openingBalance = properties.features().demoBalances() ? ledger.openingBalance() : BigDecimal.ZERO;
     }
 
     @PostMapping("/register")
@@ -94,11 +95,8 @@ public class AuthController {
         newUser.setAccountNumber(String.valueOf(1_000_000_000L + RANDOM.nextLong(9_000_000_000L)));
         newUser.setKycVerified(true);
         newUser.setAntiPhishingPhrase(phrases.derived(username));
-        Map<CurrencyCode, BigDecimal> openingBalances = demoBalances
-                ? Map.of(CurrencyCode.USD, new BigDecimal("15000.00"), CurrencyCode.ETH, new BigDecimal("2.5"))
-                : Map.of();
         try {
-            registrationService.register(newUser, openingBalances);
+            registrationService.register(newUser, openingBalance);
         } catch (DataIntegrityViolationException e) {
             // Someone else took the name between the check above and the insert
             throw new ApiException(HttpStatus.BAD_REQUEST, "Username already exists!");
@@ -131,7 +129,9 @@ public class AuthController {
 
         User user = userRepository.findByUsername(username).orElse(null);
         if (!passwords.matches(user, body.password())) {
-            auditLogService.logFailure(username, "LOGIN_FAILED", "Invalid credentials", clientIp);
+            // Under the account's own spelling, so that it shows in that person's activity
+            auditLogService.logFailure(user == null ? username : user.getUsername(), "LOGIN_FAILED",
+                    "Invalid credentials", clientIp);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid Credentials");
         }
 

@@ -3,8 +3,10 @@ package com.global.atm_blockchain.controller;
 import com.global.atm_blockchain.export.StatementCsv;
 import java.nio.charset.StandardCharsets;
 import com.global.atm_blockchain.exception.ApiException;
-import com.global.atm_blockchain.model.Transaction;
+import com.global.atm_blockchain.model.User;
+import com.global.atm_blockchain.payment.TransactionView;
 import com.global.atm_blockchain.repository.TransactionRepository;
+import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
 import com.global.atm_blockchain.service.PdfReceiptService;
 import org.springframework.http.HttpHeaders;
@@ -31,9 +33,11 @@ public class ExportController {
     private final PdfReceiptService pdfReceiptService;
     private final AuditLogService auditLogService;
     private final StatementCsv statementCsv;
+    private final UserRepository users;
 
     public ExportController(TransactionRepository transactionRepository, PdfReceiptService pdfReceiptService,
-                            AuditLogService auditLogService, StatementCsv statementCsv) {
+                            AuditLogService auditLogService, StatementCsv statementCsv, UserRepository users) {
+        this.users = users;
         this.transactionRepository = transactionRepository;
         this.pdfReceiptService = pdfReceiptService;
         this.auditLogService = auditLogService;
@@ -44,7 +48,7 @@ public class ExportController {
     @GetMapping("/transactions/csv")
     public ResponseEntity<String> exportTransactionsCsv(Principal principal) {
         String username = principal.getName();
-        List<Transaction> transactions = transactionRepository.findByUser_UsernameOrderByTimestampDescIdDesc(username);
+        List<TransactionView> transactions = all(username);
 
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"tax_export.csv\"");
@@ -60,7 +64,9 @@ public class ExportController {
     public ResponseEntity<byte[]> downloadPdfReceipt(Principal principal, @PathVariable Long id) throws IOException {
         String username = principal.getName();
         // Someone else's transaction looks the same as a missing one
-        Transaction transaction = transactionRepository.findByIdAndUser_Username(id, username)
+        Long userId = userId(username);
+        TransactionView transaction = transactionRepository.findByIdFor(id, userId)
+                .map(tx -> TransactionView.of(tx, userId, null))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Transaction not found"));
 
         byte[] pdfBytes = pdfReceiptService.generateReceipt(transaction);
@@ -72,11 +78,24 @@ public class ExportController {
     @GetMapping("/statement/pdf")
     public ResponseEntity<byte[]> downloadPdfStatement(Principal principal) throws IOException {
         String username = principal.getName();
-        List<Transaction> transactions = transactionRepository.findByUser_UsernameOrderByTimestampDescIdDesc(username);
+        List<TransactionView> transactions = all(username);
 
         byte[] pdfBytes = pdfReceiptService.generateStatement(transactions);
         auditLogService.logSuccess(username, "STATEMENT_DOWNLOAD", "Downloaded PDF statement", "system");
         return pdf(pdfBytes, "statement.pdf");
+    }
+
+    private Long userId(String username) {
+        return users.findByUsername(username).map(User::getId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    /** Both directions, newest first. */
+    private List<TransactionView> all(String username) {
+        Long userId = userId(username);
+        return transactionRepository.findAllFor(userId).stream()
+                .map(tx -> TransactionView.of(tx, userId, null))
+                .toList();
     }
 
     private static ResponseEntity<byte[]> pdf(byte[] bytes, String filename) {

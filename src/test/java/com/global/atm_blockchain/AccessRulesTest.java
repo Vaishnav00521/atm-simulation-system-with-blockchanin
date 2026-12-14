@@ -39,7 +39,6 @@ class AccessRulesTest {
 
     private static final Set<String> PUBLIC = Set.of(
             "GET /",
-            "GET /api/prices/eth",
             "GET /api/config",
             "POST /api/auth/register",
             "POST /api/auth/login",

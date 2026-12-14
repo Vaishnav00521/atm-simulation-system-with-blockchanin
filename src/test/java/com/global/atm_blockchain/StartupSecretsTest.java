@@ -43,6 +43,17 @@ class StartupSecretsTest {
     }
 
     @Test
+    void productionRefusesADatabaseAccountThatCouldRewriteTheLedger() {
+        Throwable error = assertThrows(Exception.class, () -> SpringApplication.run(AtmBlockchainApplication.class,
+                "--spring.profiles.active=prod,test", "--server.port=0", JWT, VAULT,
+                "--test.database.app-user=" + TestDatabase.OWNER).close());
+        while (error.getCause() != null) {
+            error = error.getCause();
+        }
+        assertTrue(error.getMessage().contains("can change ledger_entries"), error.getMessage());
+    }
+
+    @Test
     void productionStartsWhenSecretsAreSet() {
         try (ConfigurableApplicationContext context = start("prod,test", JWT, VAULT)) {
             assertTrue(context.isRunning());

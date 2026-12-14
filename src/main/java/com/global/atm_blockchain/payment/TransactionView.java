@@ -1,12 +1,13 @@
 package com.global.atm_blockchain.payment;
 
-import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.model.Transaction;
+import com.global.atm_blockchain.model.User;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-/** A transaction as its owner sees it. */
+/** A transaction as one of its two sides sees it. */
 public record TransactionView(
         Long id,
         String reference,
@@ -16,15 +17,16 @@ public record TransactionView(
         BigDecimal amount,
         String status,
         String counterparty,
-        String txHash,
-        LocalDateTime timestamp,
+        Instant timestamp,
         BigDecimal balanceAfter) {
 
-    /** @param balanceAfter the account balance right after it, or null if not looked up */
-    public static TransactionView of(Transaction tx, BigDecimal balanceAfter) {
-        return new TransactionView(tx.getId(), tx.getReferenceId(), tx.getType(), tx.getDirection(),
-                tx.getCurrency(), CurrencyCode.format(tx.getAmount()), tx.getStatus(), tx.getCounterparty(),
-                tx.getTxHash(), tx.getTimestamp(),
-                balanceAfter == null ? null : CurrencyCode.format(balanceAfter));
+    /** @param balanceAfter the viewer's balance right after it, or null if not looked up */
+    public static TransactionView of(Transaction tx, Long viewerId, BigDecimal balanceAfter) {
+        boolean out = viewerId.equals(tx.getPayerId());
+        User other = out ? tx.getPayee() : tx.getPayer();
+        return new TransactionView(tx.getId(), tx.getReferenceId(), tx.getType(),
+                (out ? Direction.OUT : Direction.IN).name(), tx.getCurrency(), Money.format(tx.getAmount()),
+                tx.getStatus(), other == null ? null : other.getUsername(), tx.getCreatedAt(),
+                balanceAfter == null ? null : Money.format(balanceAfter));
     }
 }

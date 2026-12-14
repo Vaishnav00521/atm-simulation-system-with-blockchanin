@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 /** A registered WebAuthn credential. A user may have several. */
 @Entity
-@Table(name = "webauthn_credentials")
+@Table(name = "passkeys")
 public class Passkey {
 
     @Id

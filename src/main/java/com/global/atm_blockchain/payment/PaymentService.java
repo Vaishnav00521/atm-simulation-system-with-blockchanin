@@ -1,209 +1,156 @@
 package com.global.atm_blockchain.payment;
 
-import com.global.atm_blockchain.account.*;
-import com.global.atm_blockchain.chain.ChainTransfer;
-import com.global.atm_blockchain.chain.ChainTransferRepository;
+import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.config.properties.AppProperties;
-import com.global.atm_blockchain.config.properties.ChainProperties;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.exception.VelocityLimitExceededException;
+import com.global.atm_blockchain.ledger.LedgerRow;
+import com.global.atm_blockchain.ledger.LedgerSetup;
+import com.global.atm_blockchain.ledger.LedgerWriter;
 import com.global.atm_blockchain.model.Transaction;
 import com.global.atm_blockchain.model.User;
 import com.global.atm_blockchain.repository.TransactionRepository;
 import com.global.atm_blockchain.repository.UserRepository;
 import com.global.atm_blockchain.security.AuditLogService;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * The only code that changes balances. A movement locks the account, checks limits and
- * funds, and writes the transaction, the ledger entry and the audit event together.
+ * The only code that changes balances. A movement is one database transaction that claims
+ * the idempotency key, locks the accounts, checks limits and funds, and writes the
+ * transaction, the balances, the audit event and both ledger entries together.
  */
 @Service
 public class PaymentService {
 
     private static final int AUDIT_DETAIL_LENGTH = 255;
 
+    private record Balance(long accountId, long userId, BigDecimal balance) {}
+
+    private record Claim(String requestHash, Long transactionId) {}
+
     private final UserRepository users;
-    private final AccountRepository accounts;
-    private final LedgerEntryRepository ledger;
     private final TransactionRepository transactions;
+    private final LedgerWriter ledger;
     private final VelocityPolicy velocity;
+    private final Money money;
     private final AuditLogService audit;
-    private final ChainTransferRepository chainTransfers;
-    private final ChainProperties chain;
     private final ApplicationEventPublisher events;
+    private final JdbcTemplate jdbc;
     private final TransactionTemplate inTransaction;
     private final boolean demoDeposits;
 
-    public PaymentService(UserRepository users, AccountRepository accounts, LedgerEntryRepository ledger,
-                          TransactionRepository transactions, VelocityPolicy velocity, AuditLogService audit,
-                          ChainTransferRepository chainTransfers, ChainProperties chain,
-                          ApplicationEventPublisher events, AppProperties properties,
+    public PaymentService(UserRepository users, TransactionRepository transactions, LedgerWriter ledger,
+                          VelocityPolicy velocity, Money money, AuditLogService audit,
+                          ApplicationEventPublisher events, AppProperties properties, DataSource dataSource,
                           PlatformTransactionManager transactionManager) {
         this.users = users;
-        this.accounts = accounts;
-        this.ledger = ledger;
         this.transactions = transactions;
+        this.ledger = ledger;
         this.velocity = velocity;
+        this.money = money;
         this.audit = audit;
-        this.chainTransfers = chainTransfers;
-        this.chain = chain;
         this.events = events;
-        this.demoDeposits = properties.features().demoDeposits();
+        this.jdbc = new JdbcTemplate(dataSource);
         this.inTransaction = new TransactionTemplate(transactionManager);
-        // Each query must see what the previous holder of the account lock committed.
-        // MySQL's default (repeatable read) can keep an older snapshot.
-        this.inTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.demoDeposits = properties.features().demoDeposits();
     }
 
-    /** A deposit, withdrawal or transfer within the ledger. */
+    /** A deposit, withdrawal or transfer. */
     public PaymentResult execute(PaymentCommand command) {
-        if (command.type() != PaymentType.DEPOSIT && command.type() != PaymentType.WITHDRAW
-                && command.type() != PaymentType.TRANSFER) {
-            throw new IllegalArgumentException(command.type() + " cannot be requested");
+        if (command.type() == PaymentType.OPENING) {
+            throw new IllegalArgumentException("An opening balance cannot be requested");
         }
-        return perform(command);
-    }
-
-    /**
-     * Debits ether and queues it to be sent on-chain, both or neither. The command's
-     * recipient is the wallet address; the transaction stays PENDING until the chain
-     * settles it.
-     */
-    public PaymentResult withdrawOnchain(PaymentCommand command) {
-        if (command.type() != PaymentType.CHAIN_WITHDRAW || command.currency() != CurrencyCode.ETH) {
-            throw new IllegalArgumentException("Only ether is sent on-chain");
-        }
-        if (!chain.enabled()) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "On-chain withdrawals are currently disabled.");
-        }
-        return perform(command);
-    }
-
-    /** The queued payment was made. */
-    public void settleOnchain(Long transactionId, String txHash) {
-        inTransaction.executeWithoutResult(status -> pending(transactionId).ifPresent(tx -> {
-            tx.setStatus("SUCCESS");
-            tx.setTxHash(txHash);
-            events.publishEvent(new LedgerChanged(tx.getUser().getUsername(), tx.getType(), tx.getStatus()));
-            audit.logSuccess(tx.getUser().getUsername(), "CHAIN_WITHDRAW_CONFIRMED",
-                    shorten(tx.getReferenceId() + " | " + txHash), "system");
-        }));
-    }
-
-    /** The queued payment was not and will not be made: the money goes back. */
-    public void reverseOnchain(Long transactionId, String txHash, String reason) {
-        inTransaction.executeWithoutResult(status -> pending(transactionId).ifPresent(tx -> {
-            User user = tx.getUser();
-            Account account = lock(user, CurrencyCode.valueOf(tx.getCurrency()));
-            tx.setStatus("FAILED");
-            tx.setTxHash(txHash);
-            record(user, account, PaymentType.REVERSAL, Direction.IN, tx.getAmount(),
-                    tx.getReferenceId() + "-REV", tx.getCounterparty(), null);
-            audit.logFailure(user.getUsername(), "CHAIN_WITHDRAW_REVERSED",
-                    shorten(tx.getReferenceId() + " | " + reason), "system");
-        }));
-    }
-
-    private Optional<Transaction> pending(Long transactionId) {
-        return transactions.findById(transactionId).filter(tx -> "PENDING".equals(tx.getStatus()));
-    }
-
-    private PaymentResult perform(PaymentCommand command) {
         try {
             // No money arrives with a deposit, so outside a demonstration it would be created from nothing
             if (command.type() == PaymentType.DEPOSIT && !demoDeposits) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "Deposits are switched off on this server.");
             }
-            command.currency().requireValidAmount(command.amount());
-            return inTransaction.execute(status -> move(command));
+            BigDecimal amount = money.requireValidAmount(command.amount());
+            return inTransaction.execute(status -> move(command, amount));
         } catch (ApiException | VelocityLimitExceededException refused) {
             // Outside the rolled-back transaction, so the refusal stays on record
             audit.logFailure(command.username(), command.type() + "_FAILED",
                     shorten(describe(command) + " | " + refused.getMessage()), command.clientIp());
             throw refused;
-        } catch (DataIntegrityViolationException e) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    "This Idempotency-Key is already being used by another request.");
         }
     }
 
-    /** Creates one account per currency, recording any starting balance in the ledger. */
-    public void openAccounts(User user, Map<CurrencyCode, BigDecimal> openingBalances) {
+    /** Opens the user's account, recording any starting balance in the ledger. */
+    public void openAccount(User user, BigDecimal openingBalance) {
         inTransaction.executeWithoutResult(status -> {
-            for (CurrencyCode currency : CurrencyCode.values()) {
-                Account account = accounts.save(new Account(user.getId(), currency));
-                BigDecimal opening = openingBalances.getOrDefault(currency, BigDecimal.ZERO);
-                if (opening.signum() > 0) {
-                    record(user, account, PaymentType.OPENING, Direction.IN, opening,
-                            newReference(), null, null);
-                }
+            Long accountId = jdbc.queryForObject(
+                    "insert into accounts (user_id, currency, balance) values (?, ?, 0) returning id",
+                    Long.class, user.getId(), money.currency());
+            if (openingBalance.signum() > 0) {
+                BigDecimal opening = money.requireValidAmount(openingBalance);
+                Transaction tx = save(PaymentType.OPENING, opening, null, user);
+                setBalance(accountId, opening);
+                ledger.post(tx, List.of(
+                        new LedgerWriter.Side(systemAccount(LedgerSetup.OPENING), opening.negate(), null),
+                        new LedgerWriter.Side(accountId, opening, opening)));
             }
         });
     }
 
-    private PaymentResult move(PaymentCommand command) {
+    private PaymentResult move(PaymentCommand command, BigDecimal amount) {
         User user = users.findByUsername(command.username())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        // A second request with this key waits here until the first has committed or given up
+        String requestHash = requestHash(command, amount);
+        if (jdbc.update("""
+                        insert into idempotency_keys (user_id, idempotency_key, request_hash)
+                        values (?, ?, ?) on conflict do nothing""",
+                user.getId(), command.idempotencyKey(), requestHash) == 0) {
+            return replay(user, command.idempotencyKey(), requestHash);
+        }
+
         User recipient = command.type() == PaymentType.TRANSFER ? recipientOf(command, user) : null;
+        User payer = command.type() == PaymentType.DEPOSIT ? null : user;
+        User payee = command.type() == PaymentType.DEPOSIT ? user : recipient;
+        List<Balance> locked = lock(user, recipient);
 
-        Account source;
-        Account target = null;
-        if (recipient == null) {
-            source = lock(user, command.currency());
-        } else if (user.getId() < recipient.getId()) {
-            // Always lock in the same order, so opposite transfers cannot deadlock
-            source = lock(user, command.currency());
-            target = lock(recipient, command.currency());
-        } else {
-            target = lock(recipient, command.currency());
-            source = lock(user, command.currency());
-        }
-
-        // Looked up under the lock: a concurrent request with this key has committed or not started
-        Optional<Transaction> earlier =
-                transactions.findByUser_IdAndIdempotencyKey(user.getId(), command.idempotencyKey());
-        if (earlier.isPresent()) {
-            return replay(earlier.get(), command, recipient);
-        }
-
-        Direction direction = command.type() == PaymentType.DEPOSIT ? Direction.IN : Direction.OUT;
-        if (direction == Direction.OUT) {
-            velocity.check(user.getId(), command.currency(), command.amount());
-            if (source.getBalance().compareTo(command.amount()) < 0) {
+        if (payer != null) {
+            velocity.check(user.getId(), amount);
+            if (balanceOf(locked, user).balance().compareTo(amount) < 0) {
                 throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Insufficient " + command.currency() + " balance.");
+                        "Insufficient " + money.currency() + " balance.");
             }
         }
 
-        String reference = newReference();
-        Transaction own = record(user, source, command.type(), direction, command.amount(), reference,
-                counterparty(command, recipient), command.idempotencyKey());
-        if (command.type() == PaymentType.CHAIN_WITHDRAW) {
-            own.setStatus("PENDING");
-            chainTransfers.save(new ChainTransfer(own, command.recipient(), chain.chainId(),
-                    chain.contractAddress().strip()));
-        }
-        if (target != null) {
-            record(recipient, target, PaymentType.TRANSFER, Direction.IN, command.amount(), reference + "-IN",
-                    user.getUsername(), null);
-        }
-        audit.logSuccess(user.getUsername(), command.type().name(),
-                shorten(describe(command) + " | " + reference), command.clientIp());
+        Transaction tx = save(command.type(), amount, payer, payee);
+        List<LedgerWriter.Side> sides = new ArrayList<>(2);
+        sides.add(payer == null ? bankSide(amount.negate()) : customerSide(locked, payer, amount.negate()));
+        sides.add(payee == null ? bankSide(amount) : customerSide(locked, payee, amount));
+        BigDecimal balanceAfter = sides.get(payer == null ? 1 : 0).balanceAfter();
 
-        return new PaymentResult(TransactionView.of(own, source.getBalance()), false);
+        jdbc.update("update idempotency_keys set transaction_id = ? where user_id = ? and idempotency_key = ?",
+                tx.getId(), user.getId(), command.idempotencyKey());
+        audit.logSuccess(user.getUsername(), command.type().name(),
+                shorten(describe(command) + " | " + tx.getReferenceId()), command.clientIp());
+        // Delivered after the commit
+        events.publishEvent(new LedgerChanged(user.getUsername(), tx.getType(), tx.getStatus()));
+        if (recipient != null) {
+            events.publishEvent(new LedgerChanged(recipient.getUsername(), tx.getType(), tx.getStatus()));
+        }
+        // Last, because it holds a lock that every other payment needs
+        ledger.post(tx, sides);
+
+        return new PaymentResult(TransactionView.of(tx, user.getId(), balanceAfter), false);
     }
 
     private User recipientOf(PaymentCommand command, User sender) {
@@ -218,67 +165,82 @@ public class PaymentService {
         return recipient;
     }
 
-    /* The other side as stored: a username, a wallet address, or nothing. */
-    private static String counterparty(PaymentCommand command, User recipient) {
-        if (command.type() == PaymentType.CHAIN_WITHDRAW) {
-            return command.recipient();
+    /* SELECT ... FOR UPDATE, always in account order, so opposite transfers cannot deadlock. */
+    private List<Balance> lock(User user, User other) {
+        long otherId = other == null ? user.getId() : other.getId();
+        List<Balance> locked = jdbc.query(
+                "select id, user_id, balance from accounts where user_id in (?, ?) order by id for update",
+                (row, n) -> new Balance(row.getLong("id"), row.getLong("user_id"), row.getBigDecimal("balance")),
+                user.getId(), otherId);
+        if (locked.size() != (other == null ? 1 : 2)) {
+            throw new ApiException(HttpStatus.CONFLICT, "No account.");
         }
-        return recipient == null ? null : recipient.getUsername();
+        return locked;
     }
 
-    private Account lock(User user, CurrencyCode currency) {
-        return accounts.lock(user.getId(), currency)
-                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "No " + currency + " account."));
+    private static Balance balanceOf(List<Balance> locked, User user) {
+        return locked.stream().filter(balance -> balance.userId() == user.getId()).findFirst().orElseThrow();
     }
 
-    private PaymentResult replay(Transaction earlier, PaymentCommand command, User recipient) {
-        boolean sameRequest = earlier.getType().equals(command.type().name())
-                && earlier.getCurrency().equals(command.currency().name())
-                && earlier.getAmount().compareTo(command.amount()) == 0
-                && Objects.equals(earlier.getCounterparty(), counterparty(command, recipient));
-        if (!sameRequest) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+    private LedgerWriter.Side customerSide(List<Balance> locked, User user, BigDecimal signedAmount) {
+        Balance account = balanceOf(locked, user);
+        BigDecimal next = account.balance().add(signedAmount);
+        setBalance(account.accountId(), next);
+        return new LedgerWriter.Side(account.accountId(), signedAmount, next);
+    }
+
+    private LedgerWriter.Side bankSide(BigDecimal signedAmount) {
+        return new LedgerWriter.Side(systemAccount(LedgerSetup.CASH), signedAmount, null);
+    }
+
+    private long systemAccount(String code) {
+        return jdbc.queryForObject("select id from accounts where code = ? and currency = ?",
+                Long.class, code, money.currency());
+    }
+
+    /* The database refuses a negative balance too; this is not the only guard. */
+    private void setBalance(long accountId, BigDecimal balance) {
+        jdbc.update("update accounts set balance = ? where id = ?", balance, accountId);
+    }
+
+    private Transaction save(PaymentType type, BigDecimal amount, User payer, User payee) {
+        String reference = "TXN-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+        // Microseconds are what the database keeps; the hash must be made of what will be read back
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        return transactions.saveAndFlush(
+                new Transaction(reference, type.name(), money.currency(), amount, payer, payee, now));
+    }
+
+    private PaymentResult replay(User user, String key, String requestHash) {
+        Claim claim = jdbc.queryForObject("""
+                        select request_hash, transaction_id from idempotency_keys
+                        where user_id = ? and idempotency_key = ?""",
+                (row, n) -> new Claim(row.getString("request_hash"), row.getObject("transaction_id", Long.class)),
+                user.getId(), key);
+        if (!claim.requestHash().equals(requestHash)) {
+            throw new ApiException(HttpStatus.CONFLICT,
                     "This Idempotency-Key was already used for a different request.");
         }
-        BigDecimal balanceAfter = ledger.findByTransactionId(earlier.getId())
-                .map(LedgerEntry::getBalanceAfter)
-                .orElse(null);
-        return new PaymentResult(TransactionView.of(earlier, balanceAfter), true);
+        Transaction earlier = transactions.findByIdFor(claim.transactionId(), user.getId()).orElseThrow();
+        BigDecimal balanceAfter = jdbc.queryForObject("""
+                        select l.balance_after from ledger_entries l join accounts a on a.id = l.account_id
+                        where l.transaction_id = ? and a.user_id = ?""",
+                BigDecimal.class, earlier.getId(), user.getId());
+        return new PaymentResult(TransactionView.of(earlier, user.getId(), balanceAfter), true);
     }
 
-    private Transaction record(User owner, Account account, PaymentType type, Direction direction,
-                               BigDecimal amount, String reference, String counterparty, String idempotencyKey) {
-        BigDecimal signed = direction == Direction.IN ? amount : amount.negate();
-        account.apply(signed);
-
-        Transaction tx = new Transaction();
-        tx.setUser(owner);
-        tx.setType(type.name());
-        tx.setDirection(direction.name());
-        tx.setCurrency(account.getCurrency().name());
-        tx.setAmount(amount);
-        tx.setFee(BigDecimal.ZERO);
-        tx.setStatus("SUCCESS");
-        tx.setReferenceId(reference);
-        tx.setCounterparty(counterparty);
-        tx.setIdempotencyKey(idempotencyKey);
-        tx = transactions.save(tx);
-
-        ledger.save(new LedgerEntry(account.getId(), tx.getId(), signed, account.getBalance()));
-        // Delivered after the commit; an on-chain withdrawal is still pending then
-        events.publishEvent(new LedgerChanged(owner.getUsername(), type.name(),
-                type == PaymentType.CHAIN_WITHDRAW ? "PENDING" : tx.getStatus()));
-        return tx;
+    /* What was asked for, in one fixed form: 40 and 40.00 are the same request. */
+    private static String requestHash(PaymentCommand command, BigDecimal amount) {
+        String recipient = command.type() == PaymentType.TRANSFER && command.recipient() != null
+                ? command.recipient().toLowerCase(Locale.ROOT)
+                : "";
+        return LedgerRow.sha256(command.type() + "\n" + amount.toPlainString() + "\n" + recipient);
     }
 
-    private static String newReference() {
-        return "TXN-" + UUID.randomUUID().toString().replace("-", "").toUpperCase();
-    }
-
-    private static String describe(PaymentCommand command) {
+    private String describe(PaymentCommand command) {
         String amount = command.amount() == null ? "?" : command.amount().toPlainString();
         String to = command.recipient() == null ? "" : " to " + command.recipient();
-        return amount + " " + command.currency() + to;
+        return amount + " " + money.currency() + to;
     }
 
     private static String shorten(String detail) {

@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
         JwtProperties.class,
         VaultProperties.class,
         AiProperties.class,
-        ChainProperties.class,
+        LedgerProperties.class,
         AuthProperties.class, WebAuthnProperties.class, RateLimitProperties.class
 })
 public class PropertiesConfig {}

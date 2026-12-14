@@ -148,7 +148,7 @@ const Login = () => {
             GLOBAL<span className="text-emerald-500">ATM</span>
           </h1>
           <p className="text-zinc-400 text-lg max-w-md leading-relaxed">
-            A demonstration bank: ledger accounts, two-step sign-in and withdrawals on test networks. No real money.
+            A demonstration bank: ledger accounts, two-step sign-in and passkeys. No real money.
           </p>
         </div>
 

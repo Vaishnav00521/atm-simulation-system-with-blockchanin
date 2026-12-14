@@ -1,9 +1,6 @@
 {
   "nav": {
     "dashboard": "Inicio",
-    "wallet": "Monedero",
-    "network": "Red",
-    "contracts": "Contratos",
     "schedules": "Pagos programados",
     "activity": "Actividad de la cuenta",
     "settings": "Ajustes",
@@ -24,7 +21,7 @@
     "thinking": "Pensando…",
     "askBalance": "saldo",
     "askHistory": "transacciones",
-    "askWithdraw": "withdraw 20 usd"
+    "askWithdraw": "withdraw 500"
   },
   "confirm": {
     "title": "Confirmar pago",

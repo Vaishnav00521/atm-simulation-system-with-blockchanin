@@ -1,6 +1,6 @@
 package com.global.atm_blockchain.controller;
 
-import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.common.ClientIpResolver;
 import com.global.atm_blockchain.dto.PaymentRequest;
 import com.global.atm_blockchain.dto.TransferRequest;
@@ -34,9 +34,11 @@ public class PaymentController {
 
     private final PaymentService payments;
     private final ClientIpResolver clientIpResolver;
+    private final Money money;
 
-    public PaymentController(PaymentService payments, ClientIpResolver clientIpResolver) {
+    public PaymentController(PaymentService payments, ClientIpResolver clientIpResolver, Money money) {
         this.payments = payments;
+        this.money = money;
         this.clientIpResolver = clientIpResolver;
     }
 
@@ -54,7 +56,7 @@ public class PaymentController {
         return pay(principal, http, key, PaymentType.WITHDRAW, request.currency(), request.amount(), null);
     }
 
-    /** Moves money to another user of this application; nothing goes on-chain. */
+    /** Moves money to another user of this application. */
     @PostMapping("/transfer")
     public ResponseEntity<TransactionView> transfer(Principal principal, HttpServletRequest http,
                                                     @RequestHeader(value = KEY_HEADER, required = false) String key,
@@ -74,8 +76,9 @@ public class PaymentController {
                                                 PaymentType type, String currency, BigDecimal amount,
                                                 String recipient) {
         requireKey(key);
+        money.requireCurrency(currency);
         PaymentResult result = payments.execute(new PaymentCommand(principal.getName(), type,
-                CurrencyCode.valueOf(currency), amount, recipient, key, clientIpResolver.resolve(http)));
+                amount, recipient, key, clientIpResolver.resolve(http)));
         return ResponseEntity.ok()
                 .header(REPLAYED_HEADER, String.valueOf(result.replayed()))
                 .body(result.transaction());

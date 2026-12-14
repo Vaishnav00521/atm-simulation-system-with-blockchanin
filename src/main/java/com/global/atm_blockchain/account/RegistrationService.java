@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.Map;
 
 @Service
 public class RegistrationService {
@@ -20,11 +19,11 @@ public class RegistrationService {
         this.payments = payments;
     }
 
-    /** Saves the user and opens their accounts, or does neither. */
+    /** Saves the user and opens their account, or does neither. */
     @Transactional
-    public User register(User user, Map<CurrencyCode, BigDecimal> openingBalances) {
+    public User register(User user, BigDecimal openingBalance) {
         User saved = users.saveAndFlush(user);
-        payments.openAccounts(saved, openingBalances);
+        payments.openAccount(saved, openingBalance);
         return saved;
     }
 }

@@ -19,15 +19,15 @@ subscribe(() => {
 
 const get = (url, params) => async () => (await api.get(url, { params })).data;
 
-/** Settings of this deployment: network, contract, explorer. */
+/** Settings of this deployment: the currency, and whether money is for demonstration. */
 export const useConfig = () =>
   useQuery({ queryKey: ['config'], queryFn: get('/api/config'), staleTime: Infinity });
 
 export const useBalances = () =>
   useQuery({ queryKey: ['balances'], queryFn: get('/api/dashboard/metrics') });
 
-export const useTransactions = ({ page = 0, size = 10, currency, type } = {}) => {
-  const params = { page, size, currency: currency || undefined, type: type || undefined };
+export const useTransactions = ({ page = 0, size = 10, type } = {}) => {
+  const params = { page, size, type: type || undefined };
   return useQuery({
     queryKey: ['transactions', params],
     queryFn: get('/api/transactions', params),
@@ -35,13 +35,9 @@ export const useTransactions = ({ page = 0, size = 10, currency, type } = {}) =>
   });
 };
 
-/** ETH in USD, EUR and INR, with when it was fetched (0 while there is no price). */
-export const usePrices = () =>
-  useQuery({ queryKey: ['prices'], queryFn: get('/api/prices/eth'), refetchInterval: 60_000 });
-
 /** How much of the withdrawal limits has been used. */
 export const useLimits = () =>
-  useQuery({ queryKey: ['balances', 'limits'], queryFn: get('/api/prices/velocity') });
+  useQuery({ queryKey: ['balances', 'limits'], queryFn: get('/api/limits') });
 
 export const useActivity = ({ page, size, action }) =>
   useQuery({
@@ -52,22 +48,9 @@ export const useActivity = ({ page, size, action }) =>
 
 export const useSchedules = () => useQuery({ queryKey: ['schedules'], queryFn: get('/api/schedules') });
 
-export const useWallet = () => useQuery({ queryKey: ['wallet'], queryFn: get('/api/wallet') });
-
-const FINISHED = ['CONFIRMED', 'FAILED'];
-
-/** On-chain withdrawals; polled while any of them is still on its way. */
-export const useWithdrawals = () =>
-  useQuery({
-    queryKey: ['withdrawals'],
-    queryFn: get('/api/chain/withdrawals'),
-    refetchInterval: (query) =>
-      query.state.data?.some((withdrawal) => !FINISHED.includes(withdrawal.status)) ? 4000 : false,
-  });
-
 /** Refetches everything a payment changes. */
 export const refreshMoney = () =>
-  Promise.all(['balances', 'transactions', 'withdrawals']
+  Promise.all(['balances', 'transactions']
     .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
 /**

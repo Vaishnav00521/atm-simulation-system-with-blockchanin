@@ -1,7 +1,6 @@
 package com.global.atm_blockchain;
 
 import com.global.atm_blockchain.account.AccountService;
-import com.global.atm_blockchain.account.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -46,9 +45,7 @@ class RegistrationAndLoginTest extends AuthTestSupport {
         String name = newUsername();
         registered(name);
 
-        for (CurrencyCode currency : CurrencyCode.values()) {
-            assertEquals(0, BigDecimal.ZERO.compareTo(accounts.balance(user(name).getId(), currency)));
-        }
+        assertEquals(0, BigDecimal.ZERO.compareTo(accounts.balance(user(name).getId())));
     }
 
     @Test

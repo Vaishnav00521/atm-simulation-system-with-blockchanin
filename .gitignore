@@ -35,8 +35,15 @@ node_modules/
 
 .vercel
 
+### Ledger checkpoints written while running locally ###
+/data/
+
 
 ### Local secrets ###
 .env
 .env.*
 !.env.example
+
+### Old contract build output ###
+/contracts/cache/
+/contracts/out/

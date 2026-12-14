@@ -1,9 +1,6 @@
 {
   "nav": {
     "dashboard": "Dashboard",
-    "wallet": "Wallet",
-    "network": "Network",
-    "contracts": "Smart Contracts",
     "schedules": "Scheduled Payments",
     "activity": "Account Activity",
     "settings": "Settings",
@@ -24,7 +21,7 @@
     "thinking": "Thinking…",
     "askBalance": "My balance",
     "askHistory": "My transactions",
-    "askWithdraw": "Withdraw 20 USD"
+    "askWithdraw": "Withdraw 500"
   },
   "confirm": {
     "title": "Confirm payment",

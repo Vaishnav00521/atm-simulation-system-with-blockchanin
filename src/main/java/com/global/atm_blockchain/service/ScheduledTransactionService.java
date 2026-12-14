@@ -1,6 +1,6 @@
 package com.global.atm_blockchain.service;
 
-import com.global.atm_blockchain.account.CurrencyCode;
+import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.dto.ScheduleRequest;
 import com.global.atm_blockchain.exception.ApiException;
 import com.global.atm_blockchain.exception.VelocityLimitExceededException;
@@ -19,6 +19,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -34,9 +35,11 @@ public class ScheduledTransactionService {
     private final UserRepository users;
     private final PaymentService payments;
     private final AuditLogService auditLogService;
+    private final Money money;
 
     public ScheduledTransactionService(ScheduledTransactionRepository schedules, UserRepository users,
-                                       PaymentService payments, AuditLogService auditLogService) {
+                                       PaymentService payments, AuditLogService auditLogService, Money money) {
+        this.money = money;
         this.schedules = schedules;
         this.users = users;
         this.payments = payments;
@@ -53,7 +56,8 @@ public class ScheduledTransactionService {
             throw new ApiException(HttpStatus.CONFLICT,
                     "You can have at most " + MAX_ACTIVE_SCHEDULES + " active schedules. Cancel one first.");
         }
-        CurrencyCode.valueOf(request.currency()).requireValidAmount(request.amount());
+        money.requireCurrency(request.currency());
+        BigDecimal amount = money.requireValidAmount(request.amount());
         LocalDateTime firstRun = nextRun(request.cronExpression(), LocalDateTime.now())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                         "cronExpression: is not a schedule that will ever run"));
@@ -61,8 +65,8 @@ public class ScheduledTransactionService {
         ScheduledTransaction schedule = new ScheduledTransaction();
         schedule.setUser(user);
         schedule.setType(request.type());
-        schedule.setCurrency(request.currency());
-        schedule.setAmount(request.amount());
+        schedule.setCurrency(money.currency());
+        schedule.setAmount(amount);
         schedule.setTargetAddress(PaymentType.valueOf(request.type()) == PaymentType.TRANSFER
                 ? checkedRecipient(request.targetAddress(), user)
                 : null);
@@ -72,7 +76,7 @@ public class ScheduledTransactionService {
 
         ScheduledTransaction saved = schedules.save(schedule);
         auditLogService.logSuccess(username, "SCHEDULE_CREATED", "Created schedule for " + request.type()
-                + " of " + request.amount().toPlainString() + " " + request.currency(), "system");
+                + " of " + amount.toPlainString() + " " + money.currency(), "system");
         return saved;
     }
 
@@ -113,7 +117,6 @@ public class ScheduledTransactionService {
             next = nextRun(schedule.getCronExpression(), now).orElseThrow(IllegalArgumentException::new);
             payment = new PaymentCommand(schedule.getUser().getUsername(),
                     PaymentType.valueOf(schedule.getType()),
-                    CurrencyCode.valueOf(schedule.getCurrency()),
                     schedule.getAmount(),
                     schedule.getTargetAddress(),
                     // '/' cannot appear in a client's key, so the two never collide

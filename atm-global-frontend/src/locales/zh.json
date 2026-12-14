@@ -1,9 +1,6 @@
 {
   "nav": {
     "dashboard": "首页",
-    "wallet": "钱包",
-    "network": "网络",
-    "contracts": "智能合约",
     "schedules": "定期付款",
     "activity": "账户动态",
     "settings": "设置",
@@ -24,7 +21,7 @@
     "thinking": "思考中…",
     "askBalance": "余额",
     "askHistory": "交易记录",
-    "askWithdraw": "withdraw 20 usd"
+    "askWithdraw": "withdraw 500"
   },
   "confirm": {
     "title": "确认付款",

@@ -32,7 +32,7 @@ class SessionTest extends AuthTestSupport {
             assertTrue(cookie.contains(attribute), attribute + " missing from " + cookie);
         }
         // Only hashes are stored
-        assertEquals(0, jdbc.queryForObject("select count(*) from sessions where token_hash = ?", Integer.class,
+        assertEquals(0, jdbc.queryForObject("select count(*) from refresh_tokens where token_hash = ?", Integer.class,
                 browser.refreshToken));
         assertTrue(browser.isSignedIn());
     }
@@ -84,7 +84,7 @@ class SessionTest extends AuthTestSupport {
         Browser owner = registered(username);
         String stolen = owner.refreshToken;
         assertStatus(200, owner.send(post("/api/auth/refresh")));
-        jdbc.update("update sessions set rotated_at = ? where user_id = ?",
+        jdbc.update("update refresh_tokens set rotated_at = ? where user_id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), user(username).getId());
 
         Browser thief = new Browser();
@@ -93,7 +93,7 @@ class SessionTest extends AuthTestSupport {
 
         assertFalse(owner.isSignedIn());
         assertStatus(401, owner.send(post("/api/auth/refresh")));
-        assertEquals(1, jdbc.queryForObject("select count(*) from audit_events where username = ? "
+        assertEquals(1, jdbc.queryForObject("select count(*) from audit_log where username = ? "
                 + "and action = 'REFRESH_REUSE'", Integer.class, username));
     }
 
@@ -186,14 +186,14 @@ class SessionTest extends AuthTestSupport {
         String username = newUsername();
         Browser browser = registered(username);
         Long userId = user(username).getId();
-        jdbc.update("update sessions set expires_at = ? where user_id = ?",
+        jdbc.update("update refresh_tokens set expires_at = ? where user_id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusDays(2)), userId);
 
         assertFalse(browser.isSignedIn());
         assertStatus(401, browser.send(post("/api/auth/refresh")));
 
         sessions.deleteEnded();
-        assertEquals(0, jdbc.queryForObject("select count(*) from sessions where user_id = ?", Integer.class, userId));
+        assertEquals(0, jdbc.queryForObject("select count(*) from refresh_tokens where user_id = ?", Integer.class, userId));
     }
 
     @Test

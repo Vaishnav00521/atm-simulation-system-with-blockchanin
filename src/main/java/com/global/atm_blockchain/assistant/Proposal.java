@@ -1,7 +1,5 @@
 package com.global.atm_blockchain.assistant;
 
-import com.global.atm_blockchain.account.CurrencyCode;
-
 import java.math.BigDecimal;
 
 /**
@@ -11,4 +9,4 @@ import java.math.BigDecimal;
  * @param action deposit, withdraw or transfer
  * @param target the recipient's username for a transfer, otherwise null
  */
-public record Proposal(String action, BigDecimal amount, CurrencyCode currency, String target) {}
+public record Proposal(String action, BigDecimal amount, String currency, String target) {}

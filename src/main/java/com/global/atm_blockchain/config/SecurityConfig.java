@@ -63,7 +63,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Everything needs a login unless it is listed here
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/api/prices/eth", "/api/config", "/ws").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/api/config", "/ws").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register",
                                 "/api/auth/login",

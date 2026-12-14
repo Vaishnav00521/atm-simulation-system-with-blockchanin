@@ -1,9 +1,6 @@
 {
   "nav": {
     "dashboard": "ડેશબોર્ડ",
-    "wallet": "વૉલેટ",
-    "network": "નેટવર્ક",
-    "contracts": "સ્માર્ટ કોન્ટ્રાક્ટ",
     "schedules": "નિર્ધારિત ચુકવણી",
     "activity": "ખાતાની પ્રવૃત્તિ",
     "settings": "સેટિંગ્સ",
@@ -24,7 +21,7 @@
     "thinking": "વિચારી રહી છું…",
     "askBalance": "મારું બેલેન્સ",
     "askHistory": "મારા વ્યવહાર",
-    "askWithdraw": "withdraw 20 usd"
+    "askWithdraw": "withdraw 500"
   },
   "confirm": {
     "title": "ચુકવણીની પુષ્ટિ કરો",

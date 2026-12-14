@@ -9,6 +9,9 @@ FROM eclipse-temurin:21-jre-alpine
 # Takes the security fixes that the base image does not have yet (build with --pull --no-cache to refresh)
 RUN apk upgrade --no-cache
 RUN addgroup -S app && adduser -S app -G app
+# Where the latest hash of the ledger is written; mount a volume here to keep it
+RUN mkdir -p /var/lib/atm && chown app:app /var/lib/atm
+ENV LEDGER_CHECKPOINT_FILE=/var/lib/atm/ledger-checkpoints.log
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 USER app

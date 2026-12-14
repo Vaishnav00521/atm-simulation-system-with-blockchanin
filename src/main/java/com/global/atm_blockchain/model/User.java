@@ -17,7 +17,8 @@ public class User {
     @Column(nullable = false)
     private String password;
 
-    private String role = "USER";
+    @Column(nullable = false)
+    private String role = Role.USER.name();
 
     
     @Convert(converter = AuthenticatedEncryptionEngine.class)
@@ -27,12 +28,6 @@ public class User {
     // 🛡️ THE FIX: Adding the missing database column
     @Column(name = "kyc_verified")
     private Boolean kycVerified = false;
-
-    // --- New Web3 Institutional Dashboard Fields ---
-    
-    @Convert(converter = AuthenticatedEncryptionEngine.class)
-    @Column(length = 500)
-    private String walletAddress;
 
     // --- Security Enhancement Fields ---
 
@@ -79,9 +74,6 @@ public class User {
     public Boolean getKycVerified() { return kycVerified; }
     public void setKycVerified(Boolean kycVerified) { this.kycVerified = kycVerified; }
 
-
-    public String getWalletAddress() { return walletAddress; }
-    public void setWalletAddress(String walletAddress) { this.walletAddress = walletAddress; }
 
     public String getAntiPhishingPhrase() { return antiPhishingPhrase; }
     public void setAntiPhishingPhrase(String antiPhishingPhrase) { this.antiPhishingPhrase = antiPhishingPhrase; }

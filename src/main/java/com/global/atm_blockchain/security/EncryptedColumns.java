@@ -24,7 +24,7 @@ import java.util.List;
 public class EncryptedColumns implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(EncryptedColumns.class);
-    private static final List<String> COLUMNS = List.of("account_number", "wallet_address", "totp_secret");
+    private static final List<String> COLUMNS = List.of("account_number", "totp_secret");
     private static final int SAMPLE = 5;
 
     private final ColumnKeys keys;

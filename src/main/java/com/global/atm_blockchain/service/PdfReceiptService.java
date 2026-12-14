@@ -1,7 +1,6 @@
 package com.global.atm_blockchain.service;
 
-import com.global.atm_blockchain.account.CurrencyCode;
-import com.global.atm_blockchain.model.Transaction;
+import com.global.atm_blockchain.payment.TransactionView;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -11,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.math.BigDecimal;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -22,17 +21,18 @@ import java.util.List;
 @Service
 public class PdfReceiptService {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter DATE = 
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
     private static final float LEFT = 50;
     private static final float RIGHT = 562;
     private static final float ROW_HEIGHT = 18;
     private static final float FIRST_ROW = 660;
     static final int ROWS_PER_PAGE = 32;
 
-    private static final float[] COLUMNS = {LEFT, 150, 220, 370, 440};
+    private static final float[] COLUMNS = {LEFT, 165, 235, 370, 440};
     private static final String[] HEADINGS = {"Date", "Type", "Amount", "Status", "Counterparty"};
 
-    public byte[] generateReceipt(Transaction tx) throws IOException {
+    public byte[] generateReceipt(TransactionView tx) throws IOException {
         try (PDDocument document = new PDDocument()) {
             PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
             PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -45,15 +45,13 @@ public class PdfReceiptService {
                 line(content, 670);
 
                 String[][] details = {
-                        {"Transaction ID", String.valueOf(tx.getId())},
-                        {"Reference", tx.getReferenceId()},
-                        {"Date", tx.getTimestamp() == null ? null : tx.getTimestamp().format(DATE)},
-                        {"Type", tx.getType()},
+                        {"Transaction ID", String.valueOf(tx.id())},
+                        {"Reference", tx.reference()},
+                        {"Date", DATE.format(tx.timestamp())},
+                        {"Type", tx.type()},
                         {"Amount", signedAmount(tx)},
-                        {"Fee", tx.getFee() == null ? null : money(tx.getFee(), tx.getCurrency())},
-                        {"Status", tx.getStatus()},
-                        {"OUT".equals(tx.getDirection()) ? "To" : "From", tx.getCounterparty()},
-                        {"Blockchain hash", tx.getTxHash()},
+                        {"Status", tx.status()},
+                        {"OUT".equals(tx.direction()) ? "To" : "From", tx.counterparty()},
                 };
                 float y = 640;
                 for (String[] detail : details) {
@@ -71,7 +69,7 @@ public class PdfReceiptService {
         }
     }
 
-    public byte[] generateStatement(List<Transaction> transactions) throws IOException {
+    public byte[] generateStatement(List<TransactionView> transactions) throws IOException {
         try (PDDocument document = new PDDocument()) {
             PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
             PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -93,7 +91,7 @@ public class PdfReceiptService {
                     int first = number * ROWS_PER_PAGE;
                     int end = Math.min(first + ROWS_PER_PAGE, transactions.size());
                     float y = FIRST_ROW;
-                    for (Transaction tx : transactions.subList(first, end)) {
+                    for (TransactionView tx : transactions.subList(first, end)) {
                         row(content, regular, y, tx);
                         y -= ROW_HEIGHT;
                     }
@@ -104,14 +102,14 @@ public class PdfReceiptService {
         }
     }
 
-    private static void row(PDPageContentStream content, PDType1Font font, float y, Transaction tx)
+    private static void row(PDPageContentStream content, PDType1Font font, float y, TransactionView tx)
             throws IOException {
-        String counterparty = tx.getCounterparty() == null ? "" : tx.getCounterparty();
+        String counterparty = tx.counterparty() == null ? "" : tx.counterparty();
         String[] cells = {
-                tx.getTimestamp() == null ? "" : tx.getTimestamp().format(DATE),
-                tx.getType(),
+                DATE.format(tx.timestamp()),
+                tx.type(),
                 signedAmount(tx),
-                tx.getStatus(),
+                tx.status(),
                 counterparty.length() > 18 ? counterparty.substring(0, 18) + "..." : counterparty,
         };
         for (int i = 0; i < cells.length; i++) {
@@ -119,14 +117,9 @@ public class PdfReceiptService {
         }
     }
 
-    private static String signedAmount(Transaction tx) {
-        String sign = "OUT".equals(tx.getDirection()) ? "-" : "+";
-        return sign + money(tx.getAmount(), tx.getCurrency());
-    }
-
-    private static String money(BigDecimal amount, String currency) {
-        String number = amount == null ? "?" : CurrencyCode.format(amount).toPlainString();
-        return currency == null ? number : number + " " + currency;
+    private static String signedAmount(TransactionView tx) {
+        String sign = "OUT".equals(tx.direction()) ? "-" : "+";
+        return sign + tx.amount().toPlainString() + " " + tx.currency();
     }
 
     private static void text(PDPageContentStream content, PDType1Font font, float size, float x, float y,

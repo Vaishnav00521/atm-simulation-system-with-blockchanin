@@ -1,8 +1,8 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { 
-  LogOut, LayoutDashboard, Wallet as WalletIcon, Activity, 
-  Settings as SettingsIcon, Menu, X, ShieldCheck, FileText, Eye, EyeOff, Globe, ClipboardList
+  LogOut, LayoutDashboard,
+  Settings as SettingsIcon, Menu, X, ShieldCheck, Eye, EyeOff, Globe, ClipboardList
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -20,9 +20,6 @@ import { GlobalContext, useGlobal } from './global';
 // Each screen is downloaded when it is first opened
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Wallet = lazy(() => import('./pages/Wallet'));
-const Network = lazy(() => import('./pages/Network'));
-const Contracts = lazy(() => import('./pages/Contracts'));
 const Settings = lazy(() => import('./pages/Settings'));
 const AccountActivity = lazy(() => import('./pages/AccountActivity'));
 const ScheduledTransactions = lazy(() => import('./pages/ScheduledTransactions'));
@@ -56,9 +53,6 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 
   const navItems = [
     { path: '/dashboard', icon: <LayoutDashboard size={20} />, label: t('nav.dashboard') },
-    { path: '/wallet', icon: <WalletIcon size={20} />, label: t('nav.wallet') },
-    { path: '/network', icon: <Activity size={20} />, label: t('nav.network') },
-    { path: '/contracts', icon: <FileText size={20} />, label: t('nav.contracts') },
     { path: '/schedules', icon: <Globe size={20} />, label: t('nav.schedules') },
     { path: '/activity', icon: <ClipboardList size={20} />, label: t('nav.activity') },
   ];
@@ -148,9 +142,6 @@ const App = () => {
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-                <Route path="/wallet" element={<ProtectedRoute><Wallet /></ProtectedRoute>} />
-                <Route path="/network" element={<ProtectedRoute><Network /></ProtectedRoute>} />
-                <Route path="/contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
                 <Route path="/schedules" element={<ProtectedRoute><ScheduledTransactions /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/activity" element={<ProtectedRoute><AccountActivity /></ProtectedRoute>} />

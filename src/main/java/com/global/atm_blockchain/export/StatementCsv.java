@@ -1,7 +1,6 @@
 package com.global.atm_blockchain.export;
 
-import com.global.atm_blockchain.account.CurrencyCode;
-import com.global.atm_blockchain.model.Transaction;
+import com.global.atm_blockchain.payment.TransactionView;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -13,23 +12,18 @@ import java.util.stream.Stream;
 public class StatementCsv {
 
     private static final String HEADER =
-            "ID,Reference,Date,Type,Direction,Currency,Amount,Fee,Status,Counterparty,Blockchain_Hash";
+            "ID,Reference,Date,Type,Direction,Currency,Amount,Status,Counterparty";
 
-    public String write(List<Transaction> transactions) {
+    public String write(List<TransactionView> transactions) {
         StringBuilder csv = new StringBuilder(HEADER).append("\r\n");
-        for (Transaction tx : transactions) {
-            csv.append(Stream.of(tx.getId(), tx.getReferenceId(), tx.getTimestamp(), tx.getType(),
-                            tx.getDirection(), tx.getCurrency(), number(tx.getAmount()), number(tx.getFee()),
-                            tx.getStatus(), tx.getCounterparty(), tx.getTxHash())
+        for (TransactionView tx : transactions) {
+            csv.append(Stream.of(tx.id(), tx.reference(), tx.timestamp(), tx.type(), tx.direction(),
+                            tx.currency(), tx.amount().toPlainString(), tx.status(), tx.counterparty())
                     .map(StatementCsv::cell)
                     .collect(Collectors.joining(",")));
             csv.append("\r\n");
         }
         return csv.toString();
-    }
-
-    private static String number(java.math.BigDecimal value) {
-        return value == null ? null : CurrencyCode.format(value).toPlainString();
     }
 
     static String cell(Object value) {

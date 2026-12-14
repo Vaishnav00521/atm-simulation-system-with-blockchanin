@@ -1,43 +1,45 @@
 # Global ATM
 
-A demonstration bank with a cash-machine style web interface: USD and ETH balances, deposits,
-withdrawals and transfers, scheduled payments, statements, an assistant, and withdrawal of
-test ether to a wallet of your own.
+A demonstration bank with a cash-machine style web interface: deposits, withdrawals and
+transfers on a PostgreSQL ledger, scheduled payments, statements and an assistant.
 
-**It handles test money only.** It is built the way a real system would be, but it is not one:
+**The money is simulated.** It is built the way a real system would be, but it is not one:
 see [Limitations](#limitations).
 
 ## How it fits together
 
 ```
-React app (Vite) ──HTTPS──▶ Spring Boot API ──▶ database (H2 locally, MySQL elsewhere)
-       ▲                        │    │
-       └──── STOMP /ws ─────────┘    └──▶ GlobalATM contract (local Anvil or Sepolia)
+React app (Vite) ──HTTPS──▶ Spring Boot API ──▶ PostgreSQL
+       ▲                        │
+       └──── STOMP /ws ─────────┘
 ```
 
-- **The database ledger decides who owns what.** Every movement of money is a transaction with
-  ledger entries, made under a lock on the accounts and protected by an `Idempotency-Key`
-  against being sent twice.
-- **The chain only pays out.** An ETH withdrawal is debited in the ledger first, then paid by
-  the contract. A payment that the chain refuses is credited back.
-- **The browser is told, not polled.** Balance changes and prices arrive over a WebSocket.
+- **The ledger is double entry.** Every movement of money is one transaction with two ledger
+  entries that add up to zero, written under row locks and protected by an `Idempotency-Key`
+  against being sent twice. A balance cannot go negative: the database refuses it.
+- **The ledger is a hash chain.** Each entry holds the SHA-256 hash of the one before it. A job
+  checks the chain and every balance, and writes the latest hash to a file outside the database,
+  so that even a rewritten chain shows.
+- **The application cannot rewrite history.** Migrations run as the database owner. The API signs
+  in as `atm_app`, which may add to the ledger and audit log but not change or delete them.
+- **The browser is told, not polled.** Balance changes arrive over a WebSocket.
 
 | Path | Contents |
 | --- | --- |
 | `src/` | The API: Java 21, Spring Boot 3.5, Flyway migrations, tests |
 | `atm-global-frontend/` | The web app: React 19, Vite, TanStack Query, browser tests in `e2e/` |
-| `contracts/` | The Solidity contract and its Foundry tests |
-| `tools/` | Compiles and deploys the contract |
-| `docs/` | The audit and the plan this code was rebuilt from |
+| `db/init/` | Creates the application's database account |
+| `loadtest/` | A load generator for a throwaway copy |
+| `docs/` | Plans and the security audit prompt |
 
 ## Run it
 
 ### Everything in Docker
 
-Needs Docker. Starts MySQL, a local blockchain, the API and the web app, and deploys the contract.
+Needs Docker. Starts PostgreSQL, the API and the web app.
 
 ```bash
-cp .env.example .env        # set DB_ROOT_PASSWORD, JWT_SECRET and VAULT_AES_KEY
+cp .env.example .env   # set DB_OWNER_PASSWORD, DB_PASSWORD, JWT_SECRET and VAULT_AES_KEY
 docker compose up --build
 ```
 
@@ -46,28 +48,16 @@ Open <http://localhost:5173> and register. New accounts receive play money.
 
 ### For development
 
-Needs JDK 21 or newer and Node.js 20.19 or newer. No database setup: data is in memory and is
-lost when the API stops.
+Needs JDK 21 or newer, Node.js 20.19 or newer, and Docker for the database.
 
 ```bash
+docker compose up -d db     # PostgreSQL on localhost:5432
 ./mvnw spring-boot:run      # API on http://localhost:8081
 npm install && npm run dev  # web app on http://localhost:5173
 ```
 
-No `.env` is needed: missing secrets are replaced by random ones for that run.
-
-### With the blockchain, outside Compose
-
-```bash
-docker run --rm -p 127.0.0.1:8545:8545 --entrypoint anvil \
-  ghcr.io/foundry-rs/foundry:stable --host 0.0.0.0
-
-# in another terminal
-cd tools && npm ci && node deploy.mjs    # writes the contract address and a key to ../.env
-```
-
-Then set `ONCHAIN_ENABLED=true` in `.env` and start the API. In the app, open **Wallet**,
-link a wallet (MetaMask) and send ETH to it.
+With the default `local` profile the API reads the two database passwords from `.env`; other
+missing secrets are replaced by random ones for that run.
 
 ## Settings
 
@@ -76,11 +66,18 @@ Settings are environment variables. With the `local` profile the API also reads 
 
 | Variable | Needed | Meaning |
 | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | in production | `prod` for MySQL and required secrets; add `demo` for play money and deposits, which are refused without it. Default `local` |
+| `SPRING_PROFILES_ACTIVE` | in production | `prod` for required secrets; add `demo` for play money and deposits, which are refused without it. Default `local` |
 | `JWT_SECRET` | prod | Signs access tokens. Base64 of 32 or more random bytes |
 | `VAULT_AES_KEY` | prod | Encrypts sensitive columns. 16, 24 or 32 characters |
 | `VAULT_AES_KEY_PREVIOUS` | when changing the key | The old key; data is re-encrypted at startup |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | prod | MySQL |
+| `DB_URL` | prod | For example `jdbc:postgresql://<host>/<database>?sslmode=verify-full` |
+| `DB_USER`, `DB_PASSWORD` | yes | The application's account, `atm_app` |
+| `DB_OWNER_USER`, `DB_OWNER_PASSWORD` | yes | The account that owns the database; only the migrations use it |
+| `APP_CURRENCY` | no | Default `INR`. Cannot be changed once accounts exist |
+| `DEMO_OPENING_BALANCE` | no | Play money for a new account, default 100000.00 |
+| `DAILY_WITHDRAWAL_LIMIT`, `WEEKLY_WITHDRAWAL_LIMIT` | no | Money out per 24 hours and 7 days, default 50000.00 and 200000.00 |
+| `LEDGER_CHECKPOINT_FILE` | no | Where the latest ledger hash is kept. Use a disk that survives restarts |
+| `LEDGER_VERIFY_INTERVAL` | no | How often the ledger is checked, default `PT15M` |
 | `PORT` | no | API port, default 8081 |
 | `MAX_CONNECTIONS` | no | Connections the API holds open, default 10000. Each signed-in person uses about two |
 | `DB_POOL_SIZE` | no | Database connections, default 10. Keep below what the database allows |
@@ -89,9 +86,6 @@ Settings are environment variables. With the `local` profile the API also reads 
 | `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PARTITIONED` | no | `None` and `true` when app and API are different sites (the prod default) |
 | `TRUSTED_PROXIES` | no | Proxies whose `X-Forwarded-For` header is believed |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | no | Lets the assistant answer free-form questions |
-| `ONCHAIN_ENABLED` | no | Default `false` |
-| `WEB3_RPC_URL`, `CHAIN_ID` | if on-chain | The node, and the chain it serves |
-| `ETH_CONTRACT_ADDRESS`, `ETH_PRIVATE_KEY` | if on-chain | The contract and its operator's key |
 | `VITE_API_URL` | for your own deployment | Address of the API, set when the web app is built |
 | `VITE_CASHFLOW_URL` | no | Address of the separate [business app](docs/LINKING_PLAN.md). When set at build time, the sign-in page and menu link to it |
 
@@ -106,11 +100,17 @@ everyone was still signing in.
 - **Web app:** [vercel.json](vercel.json) builds it on Vercel. It calls
   `https://global-atm-backend.onrender.com`. For another API, set `VITE_API_URL` **and**
   change the `connect-src` addresses in both `vercel.json` files, or the browser blocks it.
-- **Database:** MySQL 8. Migrations run at startup. A database made by an earlier version of
-  this project is upgraded in place, so take a backup first.
-- **Sepolia:** fund a new test account, then in `tools/`, with `ETH_PRIVATE_KEY` set to its key,
-  run `node deploy.mjs --env <file> --rpc <url> --fund <ETH>`. Give the API the same key and
-  the contract address that was written. Mainnet is refused.
+- **Database:** PostgreSQL 17 (or a hosted one such as Neon). Create the application's account
+  once, as the owner, before the first start:
+
+  ```bash
+  APP_DB_PASSWORD='<a new password>' psql "<owner connection string>" -f db/init/01-app-user.sql
+  ```
+
+  Migrations run at startup. This version starts with an empty database: nothing is carried over
+  from the MySQL database of earlier versions, which is left as it is.
+- **Ledger checkpoints:** a host whose disk is emptied on each deploy (Render's default) loses
+  the checkpoint file. Attach a persistent disk and point `LEDGER_CHECKPOINT_FILE` at it.
 
 ## Security
 
@@ -121,9 +121,9 @@ everyone was still signing in.
 - Sensitive changes ask for the password again, including a password change, which ends every
   session. The screen locks after five idle minutes.
 - Sign-in, code and payment requests are rate limited.
-- Money out is capped per day and per week (USD 5,000 and 20,000; ETH 1.5 and 5), and each
-  on-chain withdrawal at 0.5 ETH.
-- Account numbers, wallet addresses and TOTP secrets are encrypted in the database.
+- Money out is capped per 24 hours and per week (INR 50,000 and 2,00,000 by default), checked
+  inside the same database transaction that moves the money.
+- Account numbers and TOTP secrets are encrypted in the database.
 - Each user can read the audit trail of their own account.
 - The assistant cannot move money. It only fills in a payment, which you then confirm.
 - The API and the web app both send a Content Security Policy.
@@ -131,10 +131,11 @@ everyone was still signing in.
 
 ## Limitations
 
-- Deposits and cash dispensing are simulated. The Network and Bridge pages are demonstrations.
-- Ether sent to the contract is **not** detected or credited to an account.
-- No identity checks, card networks or bank connections. The contract has not been audited.
-- One key operates the contract. A real system would use a multisignature wallet or a custodian.
+- All money is simulated: deposits and cash dispensing are pretend.
+- No identity checks, card networks or bank connections.
+- One hash chain covers the whole ledger, so money is written one payment at a time.
+- The checkpoint file protects against changes to the database only. Someone who controls both
+  the server and the database can rewrite both.
 - Rate limits and pending passkey challenges are held in memory, so run one instance of the API.
 - When the web app and the API are on different sites, browsers that block third-party cookies
   sign you out on reload. Serving both from one domain avoids this.
@@ -143,11 +144,10 @@ everyone was still signing in.
 ## Tests
 
 ```bash
-./mvnw verify                  # API; the MySQL and blockchain tests are skipped without Docker
-cd contracts && forge test     # contract (needs Foundry)
+./mvnw verify                  # API; needs Docker, for a throwaway PostgreSQL
 npm run lint --workspace=atm-global-frontend && npm run build
 
-./mvnw package -DskipTests     # then the browser tests:
+./mvnw package -DskipTests     # then the browser tests, which also need Docker:
 cd atm-global-frontend && npx playwright install chromium && npm run test:e2e
 ```
 

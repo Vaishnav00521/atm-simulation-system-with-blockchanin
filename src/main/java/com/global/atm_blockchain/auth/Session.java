@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 /** One signed-in browser. Only hashes of its refresh tokens are kept. */
 @Entity
-@Table(name = "sessions")
+@Table(name = "refresh_tokens")
 public class Session {
 
     @Id
