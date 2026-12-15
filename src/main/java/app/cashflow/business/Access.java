@@ -21,7 +21,7 @@ public class Access {
     }
 
     public Role require(long businessId, long userId, Role needed) {
-        Role role = db.sql("select role from memberships where business_id = ? and user_id = ?")
+        Role role = db.sql("select role from memberships where business_id = ? and user_id = ? and accepted")
                 .params(businessId, userId).query(String.class).optional().map(Role::valueOf)
                 // Someone else's business looks the same as one that does not exist
                 .orElseThrow(() -> ApiException.notFound("Business"));

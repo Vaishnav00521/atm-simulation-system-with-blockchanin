@@ -13,7 +13,8 @@ public record AppProperties(
         @DefaultValue("true") boolean cookieSecure,
         @DefaultValue Otp otp,
         @DefaultValue Rules rules,
-        @DefaultValue Sms sms) {
+        @DefaultValue Sms sms,
+        @DefaultValue Limits limits) {
 
     /** @param dailyLimit codes a day for everyone together, which caps the SMS bill */
     public record Otp(@DefaultValue("") String pepper, @DefaultValue("false") boolean expose,
@@ -25,6 +26,12 @@ public record AppProperties(
      * @param body    JSON with {mobile} (91 and ten digits) and {code} to be filled in
      * @param success text the provider's answer must contain; empty accepts any 2xx answer
      */
+    /** Requests a minute, unless the name says a day. See RequestLimits. */
+    public record Limits(@DefaultValue("300") int perIp, @DefaultValue("30") int publicPerIp,
+                         @DefaultValue("30") int authPerIp, @DefaultValue("240") int perUser,
+                         @DefaultValue("10") int importsPerUser, @DefaultValue("100") int importsPerUserPerDay,
+                         @DefaultValue("5") int exportsPerUser, @DefaultValue("60") int remindersPerUser) {}
+
     public record Sms(@DefaultValue("") String url, @DefaultValue("") String keyHeader,
                       @DefaultValue("") String key, @DefaultValue("") String body,
                       @DefaultValue("") String success) {}

@@ -28,7 +28,8 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, AuthService auth) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, AuthService auth, AppProperties properties)
+            throws Exception {
         OncePerRequestFilter bearer = new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -52,6 +53,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/api/public/**", "/api/health", "/error").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(bearer, UsernamePasswordAuthenticationFilter.class)
+                // After the bearer filter, so that signed-in people are counted as people
+                .addFilterAfter(new RequestLimits(properties.limits()), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 }

@@ -1,12 +1,37 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { FileSpreadsheet, UserPlus, Users } from 'lucide-react';
 import { api } from '../api';
-import { t } from '../i18n';
-import { Errors, Field, Loading, Select, formValues, useAction, useLoad } from '../ui';
+import { fill, money, t } from '../i18n';
+import { EmptyState, Errors, Field, Loading, PageHeader, Reveal, Select, formValues, initials, useAction, useLoad } from '../ui';
+
+const UNPAID = ['OPEN', 'OVERDUE', 'ON_HOLD'];
+
+/** Whole paise from an amount string, so totals add exactly. */
+const paise = (value) => {
+  const [whole, part = ''] = String(value ?? '0').split('.');
+  return Number(whole) * 100 + Number(part.padEnd(2, '0').slice(0, 2));
+};
+
+/** What the app already knows about a buyer's invoices: open, overdue, outstanding, oldest delay. */
+const summarise = (invoices) => {
+  const byBuyer = new Map();
+  for (const invoice of invoices ?? []) {
+    if (!UNPAID.includes(invoice.status)) continue;
+    const entry = byBuyer.get(invoice.buyerId) ?? { open: 0, overdue: 0, owed: 0, latest: 0 };
+    entry.open += 1;
+    entry.owed += paise(invoice.balance);
+    if (invoice.status === 'OVERDUE') entry.overdue += 1;
+    entry.latest = Math.max(entry.latest, invoice.daysOverdue ?? 0);
+    byBuyer.set(invoice.buyerId, entry);
+  }
+  return byBuyer;
+};
 
 export default function Buyers({ business }) {
   const path = `/api/businesses/${business.id}/buyers`;
   const { data, error: loadError, reload } = useLoad(path);
+  const { data: invoices } = useLoad(`/api/businesses/${business.id}/invoices`);
   const [editing, setEditing] = useState(null); // a buyer, {} for a new one, or null
   const { busy, error, run } = useAction();
 
@@ -27,42 +52,66 @@ export default function Buyers({ business }) {
   };
 
   if (!data) return <Loading error={loadError} />;
+  const facts = summarise(invoices);
+
   return (
     <>
-      <h1>{t('buyers')}</h1>
-      {editing ? (
-        <form className="card" onSubmit={submit} key={editing.id ?? 'new'}>
-          <Field label={t('name')} name="name" required maxLength={150} defaultValue={editing.name ?? ''} />
-          <Field label={t('mobile')} name="phone" type="tel" defaultValue={editing.phone ?? ''} />
-          <Field label="GSTIN" name="gstin" maxLength={15} defaultValue={editing.gstin ?? ''} />
-          <Select label={t('language')} name="language" defaultValue={editing.language ?? 'en'} options={[['en', 'English'], ['hi', 'हिन्दी']]} />
-          <label><input type="checkbox" name="writtenAgreement" defaultChecked={editing.writtenAgreement} />{t('written')}</label>
+      <PageHeader title={t('buyers')}>
+        {!editing && <button type="button" onClick={() => setEditing({})}><UserPlus aria-hidden="true" />{t('addBuyer')}</button>}
+        <Link className="button secondary" to="/import"><FileSpreadsheet aria-hidden="true" />{t('importExcel')}</Link>
+      </PageHeader>
+
+      {editing && (
+        <form className="card step-in" onSubmit={submit} key={editing.id ?? 'new'}>
+          <h2>{editing.id ? editing.name : t('addBuyer')}</h2>
+          <div className="field-row">
+            <Field label={t('name')} name="name" required maxLength={150} defaultValue={editing.name ?? ''} />
+            <Field label={t('mobile')} name="phone" type="tel" defaultValue={editing.phone ?? ''} />
+          </div>
+          <div className="field-row">
+            <Field label="GSTIN" name="gstin" maxLength={15} defaultValue={editing.gstin ?? ''} />
+            <Select label={t('language')} name="language" defaultValue={editing.language ?? 'en'} options={[['en', 'English'], ['hi', 'हिन्दी']]} />
+          </div>
+          <label className="check"><input type="checkbox" name="writtenAgreement" defaultChecked={editing.writtenAgreement} />{t('written')}</label>
           <Field label={t('days')} name="paymentDays" type="number" min="0" max="365" defaultValue={editing.paymentDays ?? ''} />
-          <label><input type="checkbox" name="noReminders" defaultChecked={editing.noReminders} />{t('mute')}</label>
+          <label className="check"><input type="checkbox" name="noReminders" defaultChecked={editing.noReminders} />{t('mute')}</label>
           <div className="row">
             <button disabled={busy}>{t('save')}</button>
             <button type="button" className="secondary" onClick={() => setEditing(null)}>{t('back')}</button>
           </div>
           <Errors message={error} />
         </form>
-      ) : (
-        <p className="row">
-          <button type="button" onClick={() => setEditing({})}>{t('addBuyer')}</button>
-          <Link className="button secondary" to="/import">{t('importExcel')}</Link>
-        </p>
       )}
-      <section className="card">
-        {data.length === 0 ? <p className="muted">{t('noBuyers')}</p> : (
-          <ul className="list">
-            {data.map((b) => (
-              <li key={b.id}>
+
+      {data.length === 0 ? (
+        <section className="card"><EmptyState icon={Users}><p>{t('noBuyers')}</p></EmptyState></section>
+      ) : (
+        <ul className="buyer-grid">
+          {data.map((b, i) => {
+            const known = facts.get(b.id);
+            return (
+              <Reveal as="li" key={b.id} delay={i} className="card buyer-card">
+                <span className="avatar" aria-hidden="true">{initials(b.name)}</span>
                 <button type="button" className="link" onClick={() => setEditing(b)}>{b.name}</button>
-                <span className="muted">{b.phone}{b.paymentDays != null && ` · ${b.paymentDays} d`}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                <span className="muted">
+                  {b.phone || '—'}
+                  {b.paymentDays != null && ` · ${fill('daysTerms', { n: b.paymentDays })}`}
+                </span>
+                <div className="facts">
+                  {known ? (
+                    <>
+                      <span className="badge OPEN">{fill('openCount', { n: known.open })}</span>
+                      {known.overdue > 0 && <span className="badge OVERDUE">{fill('overdueCount', { n: known.overdue })}</span>}
+                      <span className="badge">{money(known.owed / 100)}</span>
+                    </>
+                  ) : invoices && <span className="badge PAID">{t('allPaid')}</span>}
+                </div>
+                {known?.latest > 0 && <p className="muted behaviour">{fill('longestLate', { n: known.latest })}</p>}
+              </Reveal>
+            );
+          })}
+        </ul>
+      )}
     </>
   );
 }

@@ -23,10 +23,13 @@ public class AuthService {
     private static final Duration CODE_LIFE = Duration.ofMinutes(5);
     private static final Duration ROTATION_GRACE = Duration.ofSeconds(10);
     private static final int MAX_ATTEMPTS = 5;
+    private static final Duration RECOUNT_AFTER = Duration.ofSeconds(5);
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     public record Tokens(String access, String refresh, long userId) {}
 
+    private int sentInLastDay;
+    private OffsetDateTime countedAt;
     private final Db db;
     private final Secrets secrets;
     private final AppProperties properties;
@@ -49,8 +52,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many codes requested. Try again later.");
         }
         // Stops a flood of requests from running up the SMS bill
-        if (db.sql("select count(*) from otp_codes where created_at > ?").params(now.minusDays(1))
-                .query(Integer.class).single() >= properties.otp().dailyLimit()) {
+        if (!takeFromDailyLimit(now)) {
             log.warn("The daily limit of sign-in codes has been reached");
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Sign-in is busy. Try again later.");
         }
@@ -58,6 +60,24 @@ public class AuthService {
         db.sql("insert into otp_codes (phone, code_hash, ip, created_at, expires_at) values (?, ?, ?, ?, ?)")
                 .params(phone, secrets.codeHash(phone, code), ip, now, now.plus(CODE_LIFE)).update();
         return new Issued(phone, code);
+    }
+
+    /**
+     * The limit for everyone together. Counting a day's codes for every request is the slowest
+     * thing the database does once there are thousands of them, so the count is read every few
+     * seconds and added to in between.
+     */
+    private synchronized boolean takeFromDailyLimit(OffsetDateTime now) {
+        if (countedAt == null || now.isBefore(countedAt) || now.isAfter(countedAt.plus(RECOUNT_AFTER))) {
+            sentInLastDay = db.sql("select count(*) from otp_codes where created_at > ?").params(now.minusDays(1))
+                    .query(Integer.class).single();
+            countedAt = now;
+        }
+        if (sentInLastDay >= properties.otp().dailyLimit()) {
+            return false;
+        }
+        sentInLastDay++;
+        return true;
     }
 
     private int count(String column, String value, OffsetDateTime since) {

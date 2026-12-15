@@ -1,5 +1,6 @@
 package app.cashflow.invoice;
 
+import app.cashflow.auth.Secrets;
 import app.cashflow.business.Access;
 import app.cashflow.common.ApiException;
 import app.cashflow.common.Db;
@@ -83,6 +84,17 @@ public class InvoiceController {
         }
         db.sql("update invoices set cancelled = true where business_id = ? and id = ?").params(business, id).update();
         access.audit(business, userId, "INVOICE_CANCELLED", invoice.number());
+    }
+
+    /** The old link stops working: for when it reached the wrong person. */
+    @PostMapping("/{id}/pay-link")
+    @Transactional
+    void replacePayLink(@AuthenticationPrincipal Long userId, @PathVariable long business, @PathVariable long id) {
+        access.require(business, userId, Access.Role.STAFF);
+        Invoice invoice = invoices.lock(business, id);
+        db.sql("update invoices set pay_token = ? where business_id = ? and id = ?")
+                .params(Secrets.token(), business, id).update();
+        access.audit(business, userId, "PAY_LINK_REPLACED", invoice.number());
     }
 
     /** A written objection from the buyer moves the day of acceptance, and so the due date. */

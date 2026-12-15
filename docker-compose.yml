@@ -37,6 +37,8 @@ services:
 
   web:
     build: ./web
+    ulimits:
+      nofile: 65536
     ports:
       - "127.0.0.1:8095:8080"
     depends_on:

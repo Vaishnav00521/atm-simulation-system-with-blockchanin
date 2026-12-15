@@ -1,4 +1,4 @@
-# Vasool Saathi (working name)
+# Dueflow (working name)
 
 Helps India's micro and small businesses get paid on time: record invoices, see when each one is
 legally due, remind buyers, record payments and keep the evidence if a buyer does not pay.
@@ -10,6 +10,7 @@ See [what is missing](#what-is-missing).
 
 ## What works
 
+- A public front page that says what the app does, with sign-in on it.
 - Sign in with a mobile number and a 6-digit code.
 - Business profile with Udyam details and a UPI ID. Invite staff or viewers.
 - Buyers, invoices, part payments, reversing a wrong entry, buyer objections.
@@ -20,6 +21,20 @@ See [what is missing](#what-is-missing).
 - A case file for each invoice that you print or save as PDF.
 - Dashboard: money owed, overdue, how late, who owes most, reminders to send today.
 - Download all your business data.
+
+## Look and feel
+
+Ivory and deep emerald, with a little brass. Text is larger than usual, for reading on a phone.
+On a wide screen the four places sit in a bar at the top; on a phone, at the bottom.
+
+- **The front page's 3D scene** (paper invoices becoming coins) is drawn only where the browser
+  has WebGL 2, motion is not turned off, data saver is off and the device has 4 GB of memory or
+  more. Everywhere else a still picture takes its place, and it also does if the scene runs
+  slowly. The amounts in it are made up.
+- **The buyer's payment page** has no 3D or flourishes, so that it loads fast and looks
+  trustworthy.
+- With **reduced motion** turned on, movement becomes a short fade.
+- Fonts are served by the app itself; nothing is fetched from another site.
 
 ## Importing from Excel
 
@@ -59,14 +74,30 @@ Needs Java 21 or newer and Node 20.19 or newer.
 cd web && npm ci && npm run dev   # app on http://localhost:5180
 ```
 
+### The interview page
+
+With `npm run dev` running, <http://localhost:5180/interviews.html> shows the questions of
+[the interview guide](docs/PHASE_0_INTERVIEWS.md) one card each: tick what you have asked, add
+notes, and export a record sheet. It reads the guide itself, so editing the guide changes the page.
+Notes stay in your browser and are never sent anywhere; export them, because clearing the browser's
+data removes them. The page is not part of the built app.
+
 ## Tests
 
 ```sh
 ./mvnw verify                     # rules, API and access control; also PostgreSQL if Docker is running
-cd web && npm run lint && npm run build
+cd web && npm run lint && npm run build && npm run check:size
 ./mvnw package -DskipTests && cd web && npx playwright install chromium && npm run test:e2e
 BASE_URL=http://localhost:8095 npm run test:e2e   # in web/, against the Docker copy
+npm run test:visual                               # in web/: screenshots; needs Docker
 ```
+
+- `check:size` fails when the first download, the fonts or the 3D code grow past their limits.
+- The browser tests include the screens without WebGL and with motion off, an automatic
+  accessibility check, and phone checks: no sideways scrolling or zooming.
+- The screenshot tests compare the main screens with the images in `web/e2e/visual/__screenshots__/`,
+  using a made-up business, so they need no API. After an intended change run
+  `npm run test:visual -- --update-snapshots` and look at the images.
 
 ## The payment-law rules are drafts
 

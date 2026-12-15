@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { Printer } from 'lucide-react';
 import { money, t } from '../i18n';
 import { Loading, useLoad } from '../ui';
 
@@ -26,9 +27,9 @@ export default function CaseFile({ business }) {
   const buyer = buyers.find((b) => b.id === invoice.buyerId);
 
   return (
-    <article className="card" lang="en">
-      <div className="row no-print" style={{ marginBottom: '1rem' }}>
-        <button type="button" onClick={() => window.print()}>{t('print')}</button>
+    <article className="paper casefile" lang="en">
+      <div className="toolbar no-print">
+        <button type="button" onClick={() => window.print()}><Printer aria-hidden="true" />{t('print')}</button>
         <Link to={`/invoices/${id}`}>{t('back')}</Link>
       </div>
       <h1>Payment record: invoice {invoice.number}</h1>
@@ -66,7 +67,7 @@ export default function CaseFile({ business }) {
       <table>
         <thead><tr><th>Sent</th><th>By</th><th>Message</th></tr></thead>
         <tbody>
-          {invoice.reminders.filter((r) => r.sentAt).map((r) => <tr key={r.id}><td>{new Date(r.sentAt).toLocaleString('en-IN')}</td><td>{r.channel}</td><td style={{ whiteSpace: 'pre-wrap' }}>{r.body}</td></tr>)}
+          {invoice.reminders.filter((r) => r.sentAt).map((r) => <tr key={r.id}><td>{new Date(r.sentAt).toLocaleString('en-IN')}</td><td>{r.channel}</td><td className="pre-wrap">{r.body}</td></tr>)}
           {!invoice.reminders.some((r) => r.sentAt) && <tr><td colSpan="3">None recorded</td></tr>}
         </tbody>
       </table>

@@ -2,7 +2,7 @@
 
 **Do not publish as they are.** Text in [brackets] must be filled in.
 
-These terms are between you and [legal name and address of the operator]. By using Vasool Saathi you
+These terms are between you and [legal name and address of the operator]. By using Dueflow you
 accept them. Last updated [date].
 
 ## What the app does

@@ -1,18 +1,50 @@
-import { api } from '../api';
+import { useState } from 'react';
+import { DatabaseBackup, ShieldAlert, UserRound, UsersRound } from 'lucide-react';
+import { api, signOut } from '../api';
 import { t } from '../i18n';
-import { Errors, Field, Loading, Select, formValues, useAction, useLoad } from '../ui';
+import { Errors, Field, Loading, PageHeader, Select, formValues, useAction, useLoad } from '../ui';
 import BusinessForm from './BusinessForm';
+
+const CardHead = ({ title, icon: Icon }) => (
+  <div className="card-head">
+    <h2>{title}</h2>
+    <span className="icon-badge" aria-hidden="true"><Icon /></span>
+  </div>
+);
 
 export default function Settings({ business, onChanged }) {
   const base = `/api/businesses/${business.id}`;
   const { data, error, reload } = useLoad(base);
   if (!data) return <Loading error={error} />;
-  if (data.role !== 'OWNER') return <p className="muted">{t(data.role)}</p>;
+  if (data.role !== 'OWNER') {
+    return (
+      <>
+        <PageHeader eyebrow={business.legalName} title={t('settings')} />
+        <p className="muted">{t(data.role)}</p>
+        <section className="card danger-zone">
+          <CardHead title={t('leaveOrDelete')} icon={ShieldAlert} />
+          <Leave base={base} onChanged={onChanged} />
+        </section>
+        <Account />
+      </>
+    );
+  }
   return (
     <>
-      <h1>{t('settings')}</h1>
-      <BusinessForm business={data} onSaved={() => { reload(); onChanged(); }} />
-      <Team base={base} />
+      <PageHeader eyebrow={business.legalName} title={t('settings')} />
+      <div className="grid-2">
+        <BusinessForm business={data} onSaved={() => { reload(); onChanged(); }} />
+        <div className="stack">
+          <Team base={base} />
+          <YourData base={base} />
+        </div>
+      </div>
+      <section className="card danger-zone" style={{ marginTop: '1rem' }}>
+        <CardHead title={t('leaveOrDelete')} icon={ShieldAlert} />
+        <Leave base={base} onChanged={onChanged} />
+        <DeleteBusiness base={base} onChanged={onChanged} />
+      </section>
+      <Account />
     </>
   );
 }
@@ -34,6 +66,33 @@ function Team({ base }) {
     await api(`${base}/members/${userId}`, { method: 'DELETE' });
     reload();
   });
+
+  if (!data) return <Loading error={loadError} rows={2} />;
+  return (
+    <section className="card">
+      <CardHead title={t('team')} icon={UsersRound} />
+      <ul className="list">
+        {data.map((m) => (
+          <li key={m.userId}>
+            <span className="numerals">{m.phone} · {t(m.role)}{!m.accepted && ` · ${t('waiting')}`}</span>
+            {m.role !== 'OWNER' && <button type="button" className="link" disabled={busy} onClick={() => remove(m.userId)}>{t('remove')}</button>}
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="form-section">
+        <div className="field-row">
+          <Field label={t('mobile')} name="phone" type="tel" required />
+          <Select label={t('role')} name="role" options={[['STAFF', t('STAFF')], ['VIEWER', t('VIEWER')]]} />
+        </div>
+        <button disabled={busy} className="secondary">{t('add')}</button>
+      </form>
+      <Errors message={error} />
+    </section>
+  );
+}
+
+function YourData({ base }) {
+  const { busy, error, run } = useAction();
   const download = () => run(async () => {
     const all = await api(`${base}/export`);
     const url = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' }));
@@ -43,25 +102,70 @@ function Team({ base }) {
     link.click();
     URL.revokeObjectURL(url);
   });
-
-  if (!data) return <Loading error={loadError} />;
   return (
     <section className="card">
-      <h2>{t('team')}</h2>
-      <ul className="list">
-        {data.map((m) => (
-          <li key={m.userId}>
-            <span>{m.phone} · {t(m.role)}</span>
-            {m.role !== 'OWNER' && <button type="button" className="link" disabled={busy} onClick={() => remove(m.userId)}>{t('remove')}</button>}
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={add}>
-        <Field label={t('mobile')} name="phone" type="tel" required />
-        <Select label={t('role')} name="role" options={[['STAFF', t('STAFF')], ['VIEWER', t('VIEWER')]]} />
-        <button disabled={busy}>{t('add')}</button>
+      <CardHead title={t('yourData')} icon={DatabaseBackup} />
+      <p className="muted">{t('yourDataText')}</p>
+      <button type="button" className="secondary" disabled={busy} onClick={download}>{t('download')}</button>
+      <Errors message={error} />
+    </section>
+  );
+}
+
+function Leave({ base, onChanged }) {
+  const { busy, error, run } = useAction();
+  const leave = () => run(async () => {
+    await api(`${base}/membership`, { method: 'DELETE' });
+    onChanged();
+  });
+  return (
+    <div>
+      <p><button type="button" className="link" disabled={busy} onClick={leave}>{t('leave')}</button></p>
+      <Errors message={error} />
+    </div>
+  );
+}
+
+function DeleteBusiness({ base, onChanged }) {
+  const { busy, error, run } = useAction();
+  const submit = (event) => {
+    event.preventDefault();
+    const body = formValues(event.target);
+    run(async () => {
+      await api(base, { method: 'DELETE', body });
+      onChanged();
+    });
+  };
+  return (
+    <details>
+      <summary>{t('deleteBusiness')}</summary>
+      <p className="notice">{t('deleteBusinessWarn')}</p>
+      <form onSubmit={submit}>
+        <Field label={t('businessName2')} name="legalName" required />
+        <button disabled={busy} className="danger">{t('deleteBusiness')}</button>
       </form>
-      <p><button type="button" className="secondary" disabled={busy} onClick={download}>{t('download')}</button></p>
+      <Errors message={error} />
+    </details>
+  );
+}
+
+function Account() {
+  const { busy, error, run } = useAction();
+  const [asked, setAsked] = useState(false);
+  const remove = () => run(async () => {
+    await api('/api/account', { method: 'DELETE' });
+    await signOut();
+  });
+  return (
+    <section className="card">
+      <CardHead title={t('yourAccount')} icon={UserRound} />
+      <button type="button" className="danger" onClick={() => setAsked(true)}>{t('deleteAccount')}</button>
+      {asked && (
+        <div className="step-in" style={{ marginTop: '1rem' }}>
+          <p className="notice">{t('deleteAccountWarn')}</p>
+          <button type="button" className="danger" disabled={busy} onClick={remove}>{t('confirmDelete')}</button>
+        </div>
+      )}
       <Errors message={error} />
     </section>
   );

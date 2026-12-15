@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -32,6 +33,10 @@ public class PublicController {
     Map<String, Object> pay(@PathVariable String token) {
         Invoice invoice = db.sql(Invoice.SELECT + "where i.pay_token = ?").params(token).query(Invoice::map)
                 .optional().orElseThrow(() -> ApiException.notFound("Invoice"));
+        // A link shows names and amounts to whoever holds it, so it ends once it has no use
+        if (invoice.cancelled() || invoice.balance().signum() <= 0 && paidBefore(invoice.id(), db.today().minusDays(30))) {
+            throw ApiException.notFound("Invoice");
+        }
         record Seller(String name, String upi) {}
         Seller seller = db.sql("select legal_name, upi_id from businesses where id = ?")
                 .params(invoice.businessId())
@@ -53,6 +58,11 @@ public class PublicController {
                 + "&am=" + invoice.balance().toPlainString() + "&cu=INR&tn=" + encode("Invoice " + invoice.number())
                 : null);
         return result;
+    }
+
+    private boolean paidBefore(long invoiceId, LocalDate day) {
+        return db.sql("select count(*) from payments where invoice_id = ? and reversed = false and received_on >= ?")
+                .params(invoiceId, day).query(Integer.class).single() == 0;
     }
 
     private static String encode(String value) {

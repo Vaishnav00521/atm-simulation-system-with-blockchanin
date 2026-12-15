@@ -7,7 +7,8 @@ needed before launch**, and no penetration test has been done.
 
 - Reading of the sign-in code, access checks on each endpoint, the public payment page, reminders,
   payments, export and the Excel import.
-- Libraries: `npm audit` for the web app (no findings); the Java libraries against osv.dev.
+- Libraries: `npm audit` for the web app (no findings); the Java libraries and the system packages
+  inside the app's two images against osv.dev.
 - Secrets: gitleaks over the folder (its one finding is the local `.env`, which git ignores).
 - The production setup over `https://localhost`: redirect to HTTPS, headers, secure cookie, and the
   visitor address recorded behind two proxies (a faked header was ignored).
@@ -29,10 +30,10 @@ needed before launch**, and no penetration test has been done.
 | Item | Risk |
 |---|---|
 | Three scanner findings remain in Spring 6.2 (fixed only in 7.0.9). They concern XSLT views, streamed server events and JSP error pages, none of which the app uses | Low. Revisit when moving to Spring Boot 4 |
-| An owner can add any phone number to a business without that person agreeing, and a member cannot leave | Unwanted entries in someone's list. Needs invitations that the person accepts |
 | Knowing a number is enough to use up its code allowance and block its sign-in for a while | Nuisance |
-| Payment links do not expire. A cancelled or paid invoice cannot be paid through the link but can still be seen | Anyone holding the link sees names and amounts |
-| No way in the app to delete an account or business | Deletion requests must be done by hand in the database |
-| The sign-in limits assume one server | Must change before running two |
+| The link of an unpaid invoice works until the invoice is paid, cancelled or the link replaced | Anyone holding the link sees names and amounts |
+| Request limits are held in memory and assume one server | Must change before running two |
 | Lists are not split into pages | Slow for very large accounts |
-| Container images are not scanned or pinned to exact versions | Update and rebuild regularly |
+| Backups stay unencrypted on the same server | A lost or broken-into server takes them too. Copy them elsewhere, encrypted |
+| Nothing raises an alarm: an attack or a failed backup is seen only by someone who looks | Add monitoring before launch |
+| The database and HTTPS images are used as published; base images are not pinned by digest | Pull fresh copies and rebuild every month |

@@ -7,6 +7,9 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,6 +29,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class ApiTest {
 
     @Autowired MockMvc mvc;
@@ -74,6 +79,17 @@ class ApiTest {
 
     private static int status(MvcResult result) {
         return result.getResponse().getStatus();
+    }
+
+    @Test
+    void signInsAndRefusalsLeaveARecordWithoutThePhoneNumber(CapturedOutput output) throws Exception {
+        String phone = phone();
+        signIn(phone);
+        assertThat(status(send(from(post("/api/auth/verify")), Map.of("phone", phone, "code", "000000"), null)))
+                .isEqualTo(401);
+
+        assertThat(output).contains("signed in from ").contains("Sign-in refused from 10.")
+                .doesNotContain(phone);
     }
 
     private User signIn(String phone) throws Exception {
@@ -173,6 +189,140 @@ class ApiTest {
         assertThat(status(send(get("/api/businesses/" + a), null, null))).isEqualTo(401);
     }
 
+    /** Every route that names a business or something in it, tried by those who may not use it. */
+    @Test
+    void noRouteServesAStrangerOrLetsAViewerChangeAnything() throws Exception {
+        User owner = signIn(phone());
+        User stranger = signIn(phone());
+        String viewerPhone = phone();
+        long a = business(owner, "SERVICES");
+        long other = business(stranger, "SERVICES");
+        read(send(post("/api/businesses/" + a + "/members"), Map.of("phone", viewerPhone, "role", "VIEWER"), owner));
+        User viewer = signIn(viewerPhone);
+        read(send(post("/api/businesses/" + a + "/accept"), null, viewer));
+        long buyer = buyer(owner, a);
+        long id = invoice(owner, a, buyer, "S-1", today.minusDays(100));
+        long payment = read(send(post("/api/businesses/" + a + "/invoices/" + id + "/payments")
+                .header("Idempotency-Key", "sweep-" + id), Map.of("amount", "10.00", "receivedOn", today.toString(),
+                "method", "UPI"), owner)).get("id").asLong();
+        long reminder = read(send(post("/api/businesses/" + a + "/invoices/" + id + "/reminders"),
+                Map.of("channel", "SMS"), owner)).get("id").asLong();
+
+        Map<String, Object> details = Map.of("legalName", "X", "udyamCategory", "MICRO", "activity", "SERVICES");
+        Map<String, Object> aBuyer = Map.of("name", "X");
+        Map<String, Object> anInvoice = Map.of("buyerId", buyer, "number", "S-9", "invoiceDate", today.toString(),
+                "subtotal", "1", "tax", "0");
+        Map<String, Object> paid = Map.of("amount", "1.00", "receivedOn", today.toString(), "method", "UPI");
+        Map<String, Object> objection = Map.of("objectedOn", today.toString());
+        record Call(java.util.function.Function<String, MockHttpServletRequestBuilder> how, String path, Object body,
+                    boolean changes) {}
+        String invoice = "/invoices/" + id;
+        var calls = java.util.List.of(
+                new Call(p -> get(p), "", null, false),
+                new Call(p -> get(p), "/dashboard", null, false),
+                new Call(p -> get(p), "/buyers", null, false),
+                new Call(p -> get(p), "/invoices", null, false),
+                new Call(p -> get(p), invoice, null, false),
+                new Call(p -> get(p), "/reminders/due", null, false),
+                new Call(p -> get(p), "/members", null, true),
+                new Call(p -> get(p), "/export", null, true),
+                new Call(p -> put(p), "", details, true),
+                new Call(p -> delete(p), "", Map.of("legalName", "Sharma Fabricators"), true),
+                new Call(p -> post(p), "/members", Map.of("phone", phone(), "role", "OWNER"), true),
+                new Call(p -> delete(p), "/members/1", null, true),
+                new Call(p -> post(p), "/buyers", aBuyer, true),
+                new Call(p -> put(p), "/buyers/" + buyer, aBuyer, true),
+                new Call(p -> post(p), "/invoices", anInvoice, true),
+                new Call(p -> post(p), invoice + "/cancel", null, true),
+                new Call(p -> post(p), invoice + "/pay-link", null, true),
+                new Call(p -> put(p), invoice + "/objection", objection, true),
+                new Call(p -> post(p).header("Idempotency-Key", "no"), invoice + "/payments", paid, true),
+                new Call(p -> post(p), invoice + "/payments/" + payment + "/reverse", null, true),
+                new Call(p -> post(p), invoice + "/reminders", Map.of("channel", "SMS"), true),
+                new Call(p -> post(p), "/reminders/" + reminder + "/sent", null, true));
+        for (Call call : calls) {
+            String path = "/api/businesses/" + a + call.path();
+            assertThat(status(send(call.how().apply(path), call.body(), stranger)))
+                    .as("stranger %s", path).isEqualTo(404);
+            assertThat(status(send(call.how().apply(path), call.body(), null)))
+                    .as("signed out %s", path).isEqualTo(401);
+            if (call.changes()) {
+                assertThat(status(send(call.how().apply(path), call.body(), viewer)))
+                        .as("viewer %s", path).isEqualTo(403);
+            }
+        }
+        // The same ids under their own business must not reach across either
+        for (Call call : calls) {
+            if (call.path().contains(invoice) || call.path().contains("/buyers/")
+                    || call.path().contains("/reminders/" + reminder)) {
+                String path = "/api/businesses/" + other + call.path();
+                assertThat(status(send(call.how().apply(path), call.body(), stranger)))
+                        .as("own business, foreign id %s", path).isEqualTo(404);
+            }
+        }
+    }
+
+    @Test
+    void paymentsRecordedAtTheSameMomentCannotPassTheAmountOwed() throws Exception {
+        User owner = signIn(phone());
+        long b = business(owner, "SERVICES");
+        long id = invoice(owner, b, buyer(owner, b), "P-1", today.minusDays(3));
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            var answers = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int i = 0; i < 8; i++) {
+                var request = post("/api/businesses/" + b + "/invoices/" + id + "/payments")
+                        .header("Idempotency-Key", "together-" + id + "-" + i);
+                answers.add(pool.submit(() -> {
+                    start.await();
+                    return status(send(request, Map.of("amount", "1180.00", "receivedOn", today.toString(),
+                            "method", "UPI"), owner));
+                }));
+            }
+            start.countDown();
+            int accepted = 0;
+            for (var answer : answers) {
+                accepted += answer.get() == 200 ? 1 : 0;
+            }
+            assertThat(accepted).isEqualTo(1);
+        } finally {
+            pool.shutdown();
+        }
+    }
+
+    @Test
+    void twoOwnersLeavingAtTheSameMomentCannotLeaveABusinessWithoutOne() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            String secondPhone = phone();
+            User first = signIn(phone());
+            long b = business(first, "SERVICES");
+            read(send(post("/api/businesses/" + b + "/members"), Map.of("phone", secondPhone, "role", "OWNER"), first));
+            User second = signIn(secondPhone);
+            read(send(post("/api/businesses/" + b + "/accept"), null, second));
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                var answers = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+                for (User owner : java.util.List.of(first, second)) {
+                    var request = delete("/api/businesses/" + b + "/membership");
+                    answers.add(pool.submit(() -> {
+                        start.await();
+                        return status(send(request, null, owner));
+                    }));
+                }
+                start.countDown();
+                int left = 0;
+                for (var answer : answers) {
+                    left += answer.get() == 200 ? 1 : 0;
+                }
+                assertThat(left).as("round %s", round).isEqualTo(1);
+            } finally {
+                pool.shutdown();
+            }
+        }
+    }
+
     @Test
     void staffCannotChangeWhereMoneyGoes() throws Exception {
         String staffPhone = phone();
@@ -180,6 +330,7 @@ class ApiTest {
         long id = business(owner, "SERVICES");
         read(send(post("/api/businesses/" + id + "/members"), Map.of("phone", staffPhone, "role", "STAFF"), owner));
         User staff = signIn(staffPhone);
+        read(send(post("/api/businesses/" + id + "/accept"), null, staff));
 
         assertThat(status(send(put("/api/businesses/" + id), Map.of("legalName", "X", "udyamCategory", "MICRO",
                 "activity", "SERVICES", "upiId", "thief@okbank"), staff))).isEqualTo(403);
@@ -253,6 +404,72 @@ class ApiTest {
             }
         }
         assertThat(business(signIn(victimPhone), "TRADING")).isPositive();
+    }
+
+    @Test
+    void nobodyIsPutIntoABusinessWithoutSayingYes() throws Exception {
+        String guestPhone = phone();
+        User owner = signIn(phone());
+        long id = business(owner, "SERVICES");
+        read(send(post("/api/businesses/" + id + "/members"), Map.of("phone", guestPhone, "role", "STAFF"), owner));
+        User guest = signIn(guestPhone);
+
+        assertThat(status(send(get("/api/businesses/" + id), null, guest))).isEqualTo(404);
+        assertThat(read(send(get("/api/businesses"), null, guest))).isEmpty();
+        assertThat(read(send(get("/api/businesses/invitations"), null, guest))).hasSize(1);
+        read(send(post("/api/businesses/" + id + "/accept"), null, guest));
+        read(send(get("/api/businesses/" + id), null, guest));
+        // And may leave again; the only owner may not
+        read(send(delete("/api/businesses/" + id + "/membership"), null, guest));
+        assertThat(status(send(get("/api/businesses/" + id), null, guest))).isEqualTo(404);
+        assertThat(status(send(delete("/api/businesses/" + id + "/membership"), null, owner))).isEqualTo(400);
+        assertThat(status(send(post("/api/businesses/" + id + "/accept"), null, signIn(phone())))).isEqualTo(404);
+    }
+
+    @Test
+    void aPaymentLinkCanBeReplacedAndStopsWorking() throws Exception {
+        User owner = signIn(phone());
+        long b = business(owner, "SERVICES");
+        long buyer = buyer(owner, b);
+        String base = "/api/businesses/" + b + "/invoices/";
+        long id = invoice(owner, b, buyer, "L-1", today.minusDays(100));
+        String first = read(send(get(base + id), null, owner)).get("payLink").asText().replaceAll(".*/", "");
+
+        read(send(post(base + id + "/pay-link"), null, owner));
+        String second = read(send(get(base + id), null, owner)).get("payLink").asText().replaceAll(".*/", "");
+        assertThat(second).isNotEqualTo(first);
+        assertThat(status(send(get("/api/public/pay/" + first), null, null))).isEqualTo(404);
+        read(send(get("/api/public/pay/" + second), null, null));
+
+        // Paid long ago: the link has done its work
+        read(send(post(base + id + "/payments").header("Idempotency-Key", "old-" + id), Map.of("amount", "1180.00",
+                "receivedOn", today.minusDays(31).toString(), "method", "UPI"), owner));
+        assertThat(status(send(get("/api/public/pay/" + second), null, null))).isEqualTo(404);
+
+        long cancelled = invoice(owner, b, buyer, "L-2", today.minusDays(2));
+        String third = read(send(get(base + cancelled), null, owner)).get("payLink").asText().replaceAll(".*/", "");
+        read(send(post(base + cancelled + "/cancel"), null, owner));
+        assertThat(status(send(get("/api/public/pay/" + third), null, null))).isEqualTo(404);
+    }
+
+    @Test
+    void aBusinessAndAnAccountCanBeDeleted() throws Exception {
+        String ownerPhone = phone();
+        User owner = signIn(ownerPhone);
+        long id = business(owner, "SERVICES");
+        long buyer = buyer(owner, id);
+        long invoice = invoice(owner, id, buyer, "D-1", today.minusDays(60));
+        read(send(post("/api/businesses/" + id + "/invoices/" + invoice + "/reminders"), Map.of("channel", "SMS"), owner));
+
+        assertThat(status(send(delete("/api/account"), null, owner))).as("still the only owner").isEqualTo(400);
+        assertThat(status(send(delete("/api/businesses/" + id), Map.of("legalName", "wrong name"), owner))).isEqualTo(400);
+        read(send(delete("/api/businesses/" + id), Map.of("legalName", "Sharma Fabricators"), owner));
+        assertThat(status(send(get("/api/businesses/" + id), null, owner))).isEqualTo(404);
+
+        read(send(delete("/api/account"), null, owner));
+        assertThat(status(send(get("/api/businesses"), null, owner))).as("signed out").isEqualTo(401);
+        // The number is free: signing in again is a new, empty account
+        assertThat(read(send(get("/api/businesses"), null, signIn(ownerPhone)))).isEmpty();
     }
 
     /** The app's own template, filled in as a person would: a null leaves the cell empty. */
@@ -381,8 +598,10 @@ class ApiTest {
         read(send(post("/api/businesses/" + business + "/members"),
                 Map.of("phone", viewerPhone, "role", "VIEWER"), owner));
         byte[] file = filled(new Object[][] {{"Someone"}}, new Object[0][]);
+        User viewer = signIn(viewerPhone);
+        read(send(post("/api/businesses/" + business + "/accept"), null, viewer));
 
-        assertThat(status(upload(signIn(viewerPhone), business, file, true))).isEqualTo(403);
+        assertThat(status(upload(viewer, business, file, true))).isEqualTo(403);
         assertThat(status(upload(stranger, business, file, true))).isEqualTo(404);
         assertThat(status(upload(owner, business, "name,phone".getBytes(), true))).isEqualTo(400);
         assertThat(status(upload(owner, business, filled(new Object[0][], new Object[0][]), true)))

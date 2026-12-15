@@ -43,7 +43,9 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail conflict(DataIntegrityViolationException ex) {
-        log.warn("Data conflict: {}", ex.getMostSpecificCause().getMessage());
+        // The first line names the rule that was broken; the next ones quote the values, such as a phone number
+        String cause = String.valueOf(ex.getMostSpecificCause().getMessage());
+        log.warn("Data conflict: {}", cause.lines().findFirst().orElse(""));
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "That clashes with something already saved. Check for a repeated number.");
     }

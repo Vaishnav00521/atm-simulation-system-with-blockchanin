@@ -1,0 +1,16 @@
+# A throwaway copy for load tests. Nothing is published to this computer's ports.
+#   docker compose -p cf-load -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml \
+#     --env-file <throwaway.env> up -d --build
+# The env file needs SHOW_CODES=true, a localhost PUBLIC_URL and a large OTP_DAILY_LIMIT.
+# Remove it afterwards with "down -v".
+services:
+  db:
+    mem_limit: 1536m
+  app:
+    mem_limit: 2000m
+  web:
+    ports: !reset []
+    mem_limit: 768m
+    # As on a public server: the visitor's address comes from the proxy in front, here the load generator
+    volumes:
+      - ./ops/nginx-realip.conf:/etc/nginx/conf.d/00-realip.conf:ro

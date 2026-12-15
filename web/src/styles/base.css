@@ -1,0 +1,74 @@
+/* The page itself: warm paper, type, links, focus. */
+
+* { box-sizing: border-box; }
+
+html {
+  font-family: var(--font-ui);
+  font-size: 17px; /* larger than usual: owners read on phones, often older eyes */
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* Warm paper with a faint fibre: an SVG noise drawn by the browser, no image file */
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.75), transparent 60%),
+    radial-gradient(90% 60% at 100% 0%, rgba(226, 238, 232, 0.55), transparent 65%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.28 0 0 0 0 0.12 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    var(--bg);
+  background-attachment: fixed, fixed, scroll, scroll;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+h1 { font-size: clamp(1.55rem, 1.2rem + 1.4vw, 2.1rem); }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0 0 0.85rem; }
+
+a { color: var(--emerald); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection { background: var(--emerald-tint); color: var(--ink); }
+
+.numerals, .amount { font-variant-numeric: tabular-nums; }
+.display { font-family: var(--font-display); }
+.muted { color: var(--muted); font-size: 0.9rem; }
+.error { color: var(--carmine); font-weight: 600; }
+
+/* Text a screen reader reads but the eye does not need */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* Names of other languages are drawn with the system's font, so that showing "हिन्दी" on an
+   English page does not download the Devanagari font */
+.native-script { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+
+.skip-link {
+  position: absolute; left: 1rem; top: -4rem; z-index: 100;
+  background: var(--emerald); color: #fff; padding: 0.6rem 1rem; border-radius: var(--r-input);
+}
+.skip-link:focus { top: 1rem; }
+
+table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 0.55rem 0.6rem; vertical-align: top; font-size: 0.92rem; overflow-wrap: break-word; }
+th { font-weight: 600; color: var(--muted); }

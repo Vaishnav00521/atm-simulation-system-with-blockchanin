@@ -6,6 +6,8 @@ const running = process.env.BASE_URL;
 
 export default defineConfig({
   testDir: './e2e',
+  // Screenshot tests run in a Linux container: npm run test:visual
+  testIgnore: ['visual/**'],
   timeout: 60_000,
   workers: 1,
   reporter: 'list',
@@ -15,7 +17,11 @@ export default defineConfig({
     // The local production setup signs its own certificate
     ignoreHTTPSErrors: !!running?.startsWith('https://localhost'),
   },
-  projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }],
+  projects: [
+    { name: 'phone', use: { ...devices['Pixel 7'] } },
+    // The main paths again with motion turned off: nothing may depend on an animation finishing
+    { name: 'reduced-motion', use: { ...devices['Pixel 7'], reducedMotion: 'reduce' }, grep: /from sign-in to a reminder|come in from an Excel file/ },
+  ],
   webServer: running ? undefined : [
     {
       // A fresh in-memory database for every run

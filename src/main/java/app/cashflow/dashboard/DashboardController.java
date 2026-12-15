@@ -42,7 +42,8 @@ public class DashboardController {
             ageing.put(bucket, BigDecimal.ZERO);
         }
         Map<String, BigDecimal> byBuyer = new LinkedHashMap<>();
-        for (Invoice i : invoices.all(business)) {
+        List<Invoice> all = invoices.all(business);
+        for (Invoice i : all) {
             BigDecimal balance = i.balance();
             if (balance.signum() <= 0) {
                 continue;
@@ -66,6 +67,6 @@ public class DashboardController {
                 .map(e -> Map.of("buyerName", e.getKey(), "balance", e.getValue()))
                 .toList();
         return Map.of("owed", owed, "overdue", overdue, "dueWithin7Days", dueSoon,
-                "ageing", ageing, "topBuyers", top, "reminders", reminders.dueReminders(business));
+                "ageing", ageing, "topBuyers", top, "reminders", reminders.dueReminders(business, all));
     }
 }

@@ -1,5 +1,8 @@
 package app.cashflow.auth;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import app.cashflow.common.Addresses;
 import app.cashflow.common.ApiException;
 import app.cashflow.common.Db;
 import app.cashflow.config.AppProperties;
@@ -19,17 +22,20 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private static final String COOKIE = "cf_refresh";
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     record CodeRequest(@Size(max = 20) String phone) {}
 
     record VerifyRequest(@Size(max = 20) String phone, @Size(max = 6) String code) {}
 
+    private final Object[] locks = Stream.generate(Object::new).limit(1024).toArray();
     private final AuthService auth;
     private final AppProperties properties;
     private final Db db;
@@ -46,11 +52,19 @@ public class AuthController {
     Map<String, Object> code(@RequestBody CodeRequest body, HttpServletRequest request) {
         Map<String, Object> result = new HashMap<>();
         result.put("sent", true);
-        // One at a time, committed before the next starts: a burst of requests would
-        // otherwise all pass the limits together. Holds for the single server this runs on.
+        // For one number, and for one address, one at a time and committed before the next
+        // starts: a burst of requests would otherwise all pass their limits together. Different
+        // people do not wait for each other. Holds for the single server this runs on; the
+        // limit for everyone together can be passed by the few requests in progress at once.
+        String address = Addresses.network(request.getRemoteAddr());
+        int byPhone = Math.floorMod(Phones.normalise(body.phone()).hashCode(), locks.length);
+        int byAddress = Math.floorMod(address.hashCode(), locks.length);
         AuthService.Issued issued;
-        synchronized (this) {
-            issued = auth.requestCode(body.phone(), request.getRemoteAddr());
+        // Always taken in the same order, so two requests cannot wait for each other
+        synchronized (locks[Math.min(byPhone, byAddress)]) {
+            synchronized (locks[Math.max(byPhone, byAddress)]) {
+                issued = auth.requestCode(body.phone(), address);
+            }
         }
         // Sent after the transaction, so a slow provider does not hold a database connection
         if (sender.configured()) {
@@ -63,8 +77,19 @@ public class AuthController {
     }
 
     @PostMapping("/verify")
-    Map<String, Object> verify(@RequestBody VerifyRequest body, HttpServletResponse response) {
-        return signedIn(auth.verify(body.phone(), body.code()), response);
+    Map<String, Object> verify(@RequestBody VerifyRequest body, HttpServletRequest request,
+                               HttpServletResponse response) {
+        // Who and from where, never the number or the code
+        String from = Addresses.network(request.getRemoteAddr());
+        AuthService.Tokens tokens;
+        try {
+            tokens = auth.verify(body.phone(), body.code());
+        } catch (ApiException refused) {
+            log.warn("Sign-in refused from {}", from);
+            throw refused;
+        }
+        log.info("User {} signed in from {}", tokens.userId(), from);
+        return signedIn(tokens, response);
     }
 
     /** The custom header cannot be sent by another site without permission, which stops CSRF. */

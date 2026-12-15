@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { ArrowRight, Smartphone } from 'lucide-react';
 import { api, setToken } from '../api';
 import { t } from '../i18n';
-import { Errors, Field, useAction } from '../ui';
+import { CodeInput, Errors, Field, useAction } from '../ui';
 
+/** Sign-in: the mobile number, then the 6-digit code. Each step turns in like a page. */
 export default function Login({ onSignedIn }) {
   const [phone, setPhone] = useState('');
   const [sent, setSent] = useState(null);
@@ -23,26 +25,29 @@ export default function Login({ onSignedIn }) {
   };
 
   return (
-    <main>
-      <h1>{t('tagline')}</h1>
-      <div className="card">
-        {!sent ? (
-          <form onSubmit={requestCode}>
-            <Field label={t('mobile')} type="tel" inputMode="numeric" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <button disabled={busy}>{t('sendCode')}</button>
-          </form>
-        ) : (
-          <form onSubmit={verify}>
-            {sent.devCode && <p className="notice">{t('devCode')} <b data-testid="dev-code">{sent.devCode}</b></p>}
-            <Field label={t('code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} />
-            <div className="row">
-              <button disabled={busy}>{t('signIn')}</button>
-              <button type="button" className="secondary" onClick={() => { setSent(null); setCode(''); }}>{t('back')}</button>
-            </div>
-          </form>
-        )}
-        <Errors message={error} />
+    <div>
+      <div className="card-head">
+        <h2>{t('signIn')}</h2>
+        <span className="icon-badge" aria-hidden="true"><Smartphone /></span>
       </div>
-    </main>
+      {!sent ? (
+        <form onSubmit={requestCode} key="phone" className="step-in">
+          <p className="muted">{t('signInLead')}</p>
+          <Field label={t('mobile')} type="tel" inputMode="numeric" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <button disabled={busy}>{t('sendCode')}<ArrowRight aria-hidden="true" /></button>
+        </form>
+      ) : (
+        <form onSubmit={verify} key="code" className="step-in">
+          <p className="muted">{t('codeFor')} <b className="numerals">{phone}</b></p>
+          {sent.devCode && <p className="notice">{t('devCode')} <b data-testid="dev-code">{sent.devCode}</b></p>}
+          <CodeInput label={t('code')} required value={code} onChange={setCode} autoFocus />
+          <div className="row">
+            <button disabled={busy}>{t('signIn')}</button>
+            <button type="button" className="secondary" onClick={() => { setSent(null); setCode(''); }}>{t('back')}</button>
+          </div>
+        </form>
+      )}
+      <Errors message={error} />
+    </div>
   );
 }

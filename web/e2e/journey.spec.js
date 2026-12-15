@@ -50,6 +50,8 @@ test('from sign-in to a reminder, a payment and a case file', async ({ page }) =
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page.getByTestId('overdue')).toHaveText('₹6,800.00');
+  // Nothing is still to fall due, so that list is not there
+  await expect(page.getByRole('heading', { name: 'Due next' })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/home.png', fullPage: true });
 
   await page.getByRole('button', { name: 'हिन्दी' }).click();

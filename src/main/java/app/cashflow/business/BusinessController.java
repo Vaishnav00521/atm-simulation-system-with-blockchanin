@@ -49,8 +49,67 @@ public class BusinessController {
     @GetMapping
     List<Map<String, Object>> mine(@AuthenticationPrincipal Long userId) {
         return db.sql("select b.id, b.legal_name as \"legalName\", m.role as \"role\" from businesses b "
-                        + "join memberships m on m.business_id = b.id where m.user_id = ? order by b.id")
+                        + "join memberships m on m.business_id = b.id where m.user_id = ? and m.accepted "
+                        + "order by b.id")
                 .params(userId).query().listOfRows();
+    }
+
+    @GetMapping("/invitations")
+    List<Map<String, Object>> invitations(@AuthenticationPrincipal Long userId) {
+        return db.sql("select b.id, b.legal_name as \"legalName\", m.role as \"role\" from businesses b "
+                        + "join memberships m on m.business_id = b.id where m.user_id = ? and not m.accepted "
+                        + "order by b.id")
+                .params(userId).query().listOfRows();
+    }
+
+    @PostMapping("/{id}/accept")
+    @Transactional
+    void accept(@AuthenticationPrincipal Long userId, @PathVariable long id) {
+        if (db.sql("update memberships set accepted = true where business_id = ? and user_id = ? and not accepted")
+                .params(id, userId).update() == 0) {
+            throw ApiException.notFound("Invitation");
+        }
+        access.audit(id, userId, "INVITATION_ACCEPTED", null);
+    }
+
+    /** Leaving a business, or saying no to an invitation. */
+    @DeleteMapping("/{id}/membership")
+    @Transactional
+    void leave(@AuthenticationPrincipal Long userId, @PathVariable long id) {
+        // One at a time for a business, or two owners could each see the other and both go
+        db.sql("select id from businesses where id = ? for update").params(id).query().listOfRows();
+        boolean onlyOwner = db.sql("select count(*) from memberships m where m.business_id = ? and m.user_id = ? "
+                        + "and m.role = 'OWNER' and m.accepted and not exists (select 1 from memberships o "
+                        + "where o.business_id = m.business_id and o.role = 'OWNER' and o.accepted "
+                        + "and o.user_id <> m.user_id)")
+                .params(id, userId).query(Integer.class).single() > 0;
+        if (onlyOwner) {
+            throw ApiException.badRequest("You are the only owner. Delete the business or add another owner first.");
+        }
+        if (db.sql("delete from memberships where business_id = ? and user_id = ?").params(id, userId).update() == 0) {
+            throw ApiException.notFound("Business");
+        }
+        access.audit(id, userId, "MEMBER_LEFT", null);
+    }
+
+    record Confirmation(@NotBlank String legalName) {}
+
+    /** Everything the business stored goes. The name is asked for, so it cannot happen by a slip. */
+    @DeleteMapping("/{id}")
+    @Transactional
+    void delete(@AuthenticationPrincipal Long userId, @PathVariable long id,
+                @Valid @RequestBody Confirmation confirmation) {
+        access.require(id, userId, Access.Role.OWNER);
+        String name = db.sql("select legal_name from businesses where id = ?").params(id).query(String.class).single();
+        if (!name.equals(confirmation.legalName().trim())) {
+            throw ApiException.badRequest("Type the business name exactly to delete it");
+        }
+        // Children first
+        for (String table : new String[] {"reminders", "payments", "invoices", "buyers", "audit_events",
+                "memberships"}) {
+            db.sql("delete from " + table + " where business_id = ?").params(id).update();
+        }
+        db.sql("delete from businesses where id = ?").params(id).update();
     }
 
     @PostMapping
@@ -105,7 +164,8 @@ public class BusinessController {
     @GetMapping("/{id}/members")
     List<Map<String, Object>> members(@AuthenticationPrincipal Long userId, @PathVariable long id) {
         access.require(id, userId, Access.Role.OWNER);
-        return db.sql("select u.id as \"userId\", u.phone as \"phone\", m.role as \"role\" from memberships m "
+        return db.sql("select u.id as \"userId\", u.phone as \"phone\", m.role as \"role\", m.accepted as \"accepted\" "
+                        + "from memberships m "
                         + "join users u on u.id = m.user_id where m.business_id = ? order by u.id")
                 .params(id).query().listOfRows();
     }
@@ -122,7 +182,7 @@ public class BusinessController {
         if (exists > 0) {
             throw ApiException.badRequest("That person is already a member");
         }
-        db.sql("insert into memberships (business_id, user_id, role) values (?, ?, ?)")
+        db.sql("insert into memberships (business_id, user_id, role, accepted) values (?, ?, ?, false)")
                 .params(id, member, m.role()).update();
         access.audit(id, userId, "MEMBER_ADDED", phone + " as " + m.role());
     }

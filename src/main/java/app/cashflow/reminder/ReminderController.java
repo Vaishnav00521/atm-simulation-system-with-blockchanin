@@ -22,9 +22,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Reminders are written here and sent by the owner from their own phone: the app opens
@@ -57,16 +59,22 @@ public class ReminderController {
     }
 
     public List<Map<String, Object>> dueReminders(long business) {
+        return dueReminders(business, invoices.all(business));
+    }
+
+    /** As above, for a caller that has already read this business's invoices. */
+    public List<Map<String, Object>> dueReminders(long business, List<Invoice> all) {
         LocalDate today = db.today();
+        // Read once for the whole business, not once for every invoice
+        Set<String> sent = new HashSet<>(db.sql("select invoice_id, step from reminders "
+                        + "where business_id = ? and sent_at is not null")
+                .params(business).query((rs, n) -> rs.getLong(1) + " " + rs.getString(2)).list());
+        Set<Long> muted = new HashSet<>(db.sql("select id from buyers where business_id = ? and no_reminders")
+                .params(business).query(Long.class).list());
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Invoice i : invoices.all(business)) {
+        for (Invoice i : all) {
             step(i, today).ifPresent(step -> {
-                Integer sent = db.sql("select count(*) from reminders where invoice_id = ? and step = ? "
-                                + "and sent_at is not null")
-                        .params(i.id(), step.name()).query(Integer.class).single();
-                Boolean muted = db.sql("select no_reminders from buyers where id = ?")
-                        .params(i.buyerId()).query(Boolean.class).single();
-                if (sent == 0 && !muted) {
+                if (!sent.contains(i.id() + " " + step.name()) && !muted.contains(i.buyerId())) {
                     var row = invoices.summary(i);
                     row.put("step", step.name());
                     result.add(row);

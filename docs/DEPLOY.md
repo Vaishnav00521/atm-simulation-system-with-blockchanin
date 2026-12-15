@@ -1,4 +1,4 @@
-# Putting Vasool Saathi on a public server
+# Putting Dueflow on a public server
 
 This has been rehearsed on one computer over `https://localhost`, including backup and restore.
 It has not been run on a real server with a real domain or SMS provider.
@@ -32,7 +32,8 @@ Create `.env` in the project folder. Do not copy the one from your own computer.
 
 ```sh
 DOMAIN=pay.example.in
-DB_PASSWORD=          # openssl rand -hex 24
+DB_PASSWORD=          # openssl rand -hex 24   (database administrator, used by backups)
+APP_DB_PASSWORD=      # openssl rand -hex 24   (the account the app uses)
 OTP_PEPPER=           # openssl rand -base64 48
 OTP_DAILY_LIMIT=500   # most codes a day; this caps the SMS bill
 BACKUP_KEEP_DAYS=14
@@ -119,7 +120,27 @@ On a new server: set up as above, start it, put the dump into `backups/`, then r
 - A security incident may have to be reported to CERT-In within 6 hours. Agree with your lawyer who
   does it, before you need to.
 
-## 7. After it is live
+## 7. If something goes wrong
 
+Decide now who does each step, and keep their phone numbers somewhere other than the server.
+
+1. **Stop the damage.** `dc stop https` takes the site offline and keeps the data.
+2. **Keep the evidence.** `dc logs --no-color > incident.log`, and copy the newest backup aside.
+3. **Cut off access.** Change `SMS_KEY`, `OTP_PEPPER`, `DB_PASSWORD`, `APP_DB_PASSWORD` and the server's
+   SSH keys. To sign everyone out:
+   `dc exec db psql -U cashflow -c "update sessions set revoked_at = now() where revoked_at is null"`
+4. **Restore** if records were changed (section 5).
+5. **Tell people.** CERT-In may require a report within 6 hours, and the people affected may have to
+   be told. Your lawyer should have agreed the wording beforehand.
+6. **Fix the cause** before bringing the site back.
+
+Changing a database password also needs `alter role ... password ...` inside the database.
+
+## 8. After it is live
+
+- Once a month, take the security fixes of the base images:
+  `dc build --pull --no-cache && dc pull db https && dc up -d`
+- Request limits have defaults (see `AppProperties.Limits`). To change one, add it to the `app`
+  service's `environment`, for example `APP_LIMITS_PERUSER: "400"`.
 - Tell your payment gateway, before applying, that the demo bank links to this site.
 - Set `VITE_CASHFLOW_URL=https://YOUR-DOMAIN` where the demo bank's frontend is built, and rebuild it.

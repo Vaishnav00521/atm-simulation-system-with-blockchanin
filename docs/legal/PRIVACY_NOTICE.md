@@ -2,7 +2,7 @@
 
 **Do not publish as it is.** Text in [brackets] must be filled in.
 
-Vasool Saathi is run by [legal name and address of the operator]. Questions and complaints:
+Dueflow is run by [legal name and address of the operator]. Questions and complaints:
 [contact name, email and phone]. Last updated [date].
 
 ## What we store
@@ -16,7 +16,7 @@ Vasool Saathi is run by [legal name and address of the operator]. Questions and 
 | Your records | Invoices, payments, reminders you prepared | The purpose of the app |
 | Activity | Who in your business did what, and when | So changes can be traced |
 
-Our web server also records visits (network address, time, page) in logs. Payment links are left out.
+Our web server also records visits (network address, time, page) and sign-ins in logs. Payment links are left out.
 
 ## Your buyers' details
 
@@ -47,7 +47,8 @@ Backups are kept for 14 days. Some records may have to be kept longer by law.
 
 ## Your rights
 
-A business owner can download the business's data from Settings. You can ask us to see, correct or
+In Settings, an owner can download the business's data or delete the business, and you can delete
+your own account. Copies remain in backups until those expire. You can also ask us to see, correct or
 delete your personal data, to name someone to act for you, and to withdraw consent. Write to the
 contact above; we reply within [period]. If our answer does not satisfy you, you may complain to
 [the Data Protection Board of India].
