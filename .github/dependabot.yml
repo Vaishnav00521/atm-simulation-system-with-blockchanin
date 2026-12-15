@@ -1,17 +1,47 @@
 version: 2
+# Minor and patch updates arrive together, a few at a time. A new major version of a library or a
+# base image (Spring Boot, Node, PostgreSQL, Tailwind...) changes behaviour and is moved by hand,
+# with a plan, so Dependabot does not open it. GitHub Actions are the exception: they are small
+# and pinned by hash.
 updates:
   - package-ecosystem: maven
     directories: ["/backend", "/cashflow"]
     schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      maven-minor-and-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directories: ["/", "/cashflow/web"]
     schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: docker
     directories: ["/backend", "/frontend", "/cashflow", "/cashflow/web"]
     schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: monthly }
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]

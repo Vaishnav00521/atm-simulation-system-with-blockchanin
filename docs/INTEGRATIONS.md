@@ -85,7 +85,7 @@ shared accounts, data or sign-in.
 | Service | What it does |
 | --- | --- |
 | [GitHub Actions](../.github/workflows/ci.yml) | Both apps: API tests, web lint and build, browser tests, the two together in Compose, secret scan |
-| Dependabot | Weekly updates for Maven and npm, monthly for Docker images and actions |
+| Dependabot | Weekly minor and patch updates for Maven and npm (grouped), monthly for Docker images and actions. New major versions are not proposed: they are moved by hand |
 | gitleaks | Secret scan; test dummy keys are allowed in `.gitleaks.toml` |
 | k6 | [Load test](../loadtest/README.md) for a staging copy |
 
