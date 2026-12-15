@@ -46,6 +46,19 @@ docker compose down         # stop, keep the data
 docker compose down -v      # stop and DELETE the data
 ```
 
+### Both apps together
+
+```bash
+node scripts/integration-env.mjs     # adds the values .env is missing; prints none of them
+docker compose -f docker-compose.integration.yml up --build
+```
+
+The Demo Bank is on <http://localhost:8000>, Dueflow on <http://127.0.0.1:8001>, linked to each other and
+behind one gateway ([INTEGRATION.md](INTEGRATION.md#running-together-locally-built)). It uses its own
+containers and data, so the two separate set-ups above can stay as they are. The values the script adds
+are `CASHFLOW_DB_PASSWORD`, `OTP_PEPPER`, `BANK_TO_CASHFLOW_SECRET` and `CASHFLOW_TO_BANK_SECRET`, plus the
+bank's own four if they are missing. To test it: `node --test scripts/integration-test/stack.test.mjs`.
+
 ## 2b. Run for development
 
 ```bash
@@ -129,6 +142,7 @@ All are environment variables. With the `local` profile the API also reads `.env
 | `CASHFLOW_TO_BANK_SECRET`, `CASHFLOW_TO_BANK_SECRET_PREVIOUS` | empty | Checks what the Cashflow Platform sends; the old value while changing it |
 | `INTEGRATION_MAX_ATTEMPTS` | `8` | Tries before an event moves to the dead letters |
 | `INTEGRATION_RECONCILE_CRON` | `0 0 2 * * *` | When yesterday is compared with the Cashflow Platform, India time |
+| `INTEGRATION_ALLOW_PLAIN_HTTP` | `false` | Lets production call an `http://` Cashflow address. Only for a private network (the local Docker stack); logs a warning |
 | `VAULT_KEY_VERSION`, `VAULT_AES_KEY_PREVIOUS` | `1`, empty | For changing the key |
 | `PORT` | `8081` | API port |
 | `MAX_CONNECTIONS` | `10000` | Open connections; a signed-in person uses about two |

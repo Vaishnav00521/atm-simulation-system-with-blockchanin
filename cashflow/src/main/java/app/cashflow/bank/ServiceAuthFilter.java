@@ -97,7 +97,10 @@ public class ServiceAuthFilter extends OncePerRequestFilter {
         response.setStatus(status);
         response.setContentType("application/problem+json");
         response.setCharacterEncoding("UTF-8");
-        response.getWriter().write("{\"status\":" + status + ",\"detail\":\"" + message + "\"}");
+        // The same shape as every other refusal of this API (RFC 9457), and as the file describes it
+        response.getWriter().write("{\"type\":\"about:blank\",\"title\":\""
+                + org.springframework.http.HttpStatus.valueOf(status).getReasonPhrase()
+                + "\",\"status\":" + status + ",\"detail\":\"" + message + "\"}");
     }
 
     /** Lets the controller read the body that the filter has already read. */

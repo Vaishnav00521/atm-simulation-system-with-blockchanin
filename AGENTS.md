@@ -37,6 +37,8 @@ npm run build
 (cd backend && ./mvnw package -DskipTests)      # needed before browser tests
 cd frontend && npm run test:e2e                 # ports 8081 and 5173 must be free
 docker compose up --build                       # whole app on http://localhost:5173
+node scripts/integration-env.mjs && docker compose -f docker-compose.integration.yml up --build -d
+node --test scripts/integration-test/stack.test.mjs   # bank + Dueflow + gateway, with that stack up
 ```
 
 Windows: `mvnw.cmd`.

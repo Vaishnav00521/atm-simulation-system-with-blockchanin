@@ -539,7 +539,7 @@ components:
         database: { type: string, enum: [UP, DOWN] }
         integration:
           type: string
-          enum: [ON, OFF, MISCONFIGURED]
+          enum: ['ON', 'OFF', 'MISCONFIGURED']
           description: OFF is the switch; MISCONFIGURED is a missing secret or address
 
     Scope:
@@ -727,9 +727,10 @@ components:
       required: [linked]
       properties:
         linked: { type: boolean }
-        state: { $ref: '#/components/schemas/LinkState' }
+        # null while nothing is linked; otherwise a LinkState
+        state: { type: [string, 'null'], enum: [PENDING, CONNECTED, SYNCING, PAUSED, ERROR, DISCONNECTED] }
         scopes:
-          type: array
+          type: [array, 'null']
           items: { $ref: '#/components/schemas/Scope' }
         connectedAt: { type: [string, 'null'], format: date-time }
         lastEventAt: { type: [string, 'null'], format: date-time }

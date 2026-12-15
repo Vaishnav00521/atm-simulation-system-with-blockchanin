@@ -90,7 +90,11 @@ The design is [INTEGRATION.md](INTEGRATION.md); this is what it asks of security
   forwarded by the gateway. A person's token on those paths is not read at all.
 - **Secrets** are base64 of at least 32 random bytes, only in the environment (`.env.example` lists the
   names, never values), never in a log, error or URL. In production the other service must be reached
-  over HTTPS or the bank does not start.
+  over HTTPS or the bank does not start. One named switch, `INTEGRATION_ALLOW_PLAIN_HTTP`, lifts that for
+  a private network (the local Docker stack) and warns at every start.
+- **The local gateway** ([../gateway/](../gateway/)) answers 404 for `/api/v1/service/**` in any spelling,
+  replaces `X-Forwarded-For`, and blanks the service and proxy headers, so a visitor can neither reach
+  a signed endpoint nor pose as a service. The stack test checks this against the running gateway.
 - **Atomic and idempotent.** The event is written in the payment's own transaction, so a refused
   payment leaves no event and an event cannot exist without its payment. The receiver stores an event
   once by its id; a second delivery is a harmless `200 duplicate`.

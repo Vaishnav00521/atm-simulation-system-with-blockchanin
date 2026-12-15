@@ -1,8 +1,7 @@
 # Integration: Demo Bank and Cashflow Platform
 
-**Status: designed and agreed on 15 December 2026. The services' side is built (phase 3, below);
-the gateway, the one-command Compose file and the cross-service tests are phase 4; the web screens are
-phase 5.** Where this document and the code disagree, the code wins and this document is corrected.
+**Status: designed and agreed on 15 December 2026. The services' side (phase 3) and the gateway, the
+one-command Compose file and the cross-service tests (phase 4) are built; the web screens are phase 5.** Where this document and the code disagree, the code wins and this document is corrected.
 Sections marked *built* describe what exists and is tested.
 
 All money is simulated. Neither app holds anyone's real money, and nothing here connects to a real
@@ -154,8 +153,10 @@ Two limits to know:
 
 The services call each other **directly** (`CASHFLOW_SERVICE_URL`, `BANK_SERVICE_URL`), not through the
 gateway, and only on `/api/v1/service/**`. In production that is HTTPS to the other's public address,
-protected by the signature; the services refuse to start in production with an `http://` address
-(localhost and the Compose network name are allowed only outside the `prod` profile).
+protected by the signature; in production the bank refuses to start with an `http://` Cashflow address.
+The one exception is `INTEGRATION_ALLOW_PLAIN_HTTP=true`, a named switch for a private network such as the
+local Docker network (the signature still protects the calls, but they could be read on the way); it logs a
+warning at every start, and `docker-compose.integration.yml` is its only user.
 
 ### Settings (all new; also go into `.env.example` and `docs/SETUP.md` when built)
 
@@ -170,6 +171,7 @@ protected by the signature; the services refuse to start in production with an `
 | `CASHFLOW_TO_BANK_SECRET_PREVIOUS` | bank | The same, for the other direction |
 | `INTEGRATION_MAX_ATTEMPTS` | bank | Default 8 |
 | `INTEGRATION_RECONCILE_CRON` | bank | Default daily at 02:00, India time |
+| `INTEGRATION_ALLOW_PLAIN_HTTP` | bank | Default `false`. Lets production call an `http://` Cashflow address; for a private network only |
 
 Two secrets, one per direction. Each service needs both values, but a leak of one direction does not
 let the leaker sign in the other. No secret is ever in the repository, a log, an error or a URL.
@@ -178,12 +180,41 @@ integration endpoints answer `503`, nothing is sent, and `/api/v1/health` says `
 not stop the service from starting. Where secrets are required (production), the bank refuses to
 start with an `http://` Cashflow address.
 
-### Running together locally
+### Running together locally *(built)*
 
-One command, `docker compose up --build`, starts both apps on one Docker network: a database and API
-for each, both web servers, and the nginx gateway on `http://localhost:8000` (`/` the bank, `/cashflow/`
-the Cashflow app). The services reach each other by their Compose names. Each app keeps its own
-Compose file for running alone.
+```bash
+node scripts/integration-env.mjs                                  # adds the missing values to .env, prints none
+docker compose -f docker-compose.integration.yml up --build
+```
+
+It starts, on one Docker network and under its own project name (`global-atm-integrated`, so the two
+apps' own Compose files and their data are left alone): a database and API for each app, both web
+servers, and the nginx gateway ([../gateway/](../gateway/)).
+
+| Address | What |
+| --- | --- |
+| <http://localhost:8000> | The Demo Bank, through the gateway (`/api`, `/ws`, `/bank/api/v1`, `/cashflow/api/v1`) |
+| <http://127.0.0.1:8001> | Dueflow's web app. `http://localhost:8000/cashflow/` redirects here |
+| `127.0.0.1:8181`, `127.0.0.1:8191` | The two APIs directly, for the tests that sign service calls. The gateway never routes those |
+
+**One change from the design above:** the Cashflow web app has its own address instead of `/cashflow/`
+on the bank's. It is built for the root of a site (it calls `/api/...` and keeps its sign-in cookie
+on `/api/auth`), and mounting it under a prefix would touch every request it makes and its payment
+links. A different host name also keeps the two apps' cookies apart. Its address is `127.0.0.1` and not
+`localhost` because Dueflow shows sign-in codes on screen only for those two names, and that rule stays.
+In production they are two sites and Vercel rewrites carry the `/bank/api/v1` and `/cashflow/api/v1` paths.
+
+The gateway:
+
+- replaces what a visitor wrote in `X-Forwarded-For`, and blanks `X-Service-Id`, `X-Key-Id`,
+  `X-Timestamp`, `X-Signature` and `X-Proxy-Secret`, so a visitor cannot pose as a service or as a web
+  host's proxy;
+- blanks `X-Forwarded-Proto`: the bank, run as in production, refuses a request a proxy says came over
+  plain `http`, and everything here stays on this machine;
+- answers `404` for `/api/v1/service/**` in any spelling it was tried in (case, `%73`, `//`, with or
+  without the `/bank` or `/cashflow` prefix).
+
+Not for a public server: sign-in codes are shown on screen and cookies are not marked `Secure`.
 
 ## 5. Automation
 
@@ -376,6 +407,23 @@ wait for approval.
 | Person disconnects | Both sides stop; queued events for that link are dropped and recorded as such |
 | Another person's link, event or code | `404`, as if missing |
 | Integration switched off | Endpoints `404`, nothing queued; links already made are kept |
+| The other side is down when a link is ended | The link ends at once on the side that ended it, and a warning is logged. **The notice is sent once and not retried**, so the other side keeps showing the link as connected until its next call to the ended link is refused with `404`, or its owner disconnects. Known limit; a retried notice is a candidate for later |
+
+### How it is tested *(built)*
+
+| Layer | Where | What it proves |
+| --- | --- | --- |
+| Unit | `ServiceSignatureTest`, `RetryPolicyTest`, `IntegrationStartupCheckTest` | The signature (one fixed example in both services), the waits, and the https rule |
+| Service | `IntegrationFlowTest`, `BankLinkTest` and their switch and misconfigured tests | Each side against a stand-in for the other: consent, codes, delivery, retries, dead letters, duplicates, refusals, another person's data |
+| Contract | `IntegrationContractTest` (bank), `BankContractTest` (Cashflow) | The OpenAPI file and the code name the same endpoints; what is sent is what the file calls an event; every answer, refusals included, is one the file documents, in its shape. Both read the file, so a change to either side that the other does not follow fails |
+| Stack | `scripts/integration-test/stack.test.mjs` | The real services behind the real gateway: a person links, pays and the payment arrives; the same trace id is in both logs; a duplicate, a bad signature (six kinds) and a stopped receiver; ending the link |
+
+The contract tests found three mismatches while they were being written, which is what they are for:
+unquoted `ON`/`OFF` in the file that a YAML 1.1 reader takes for booleans, a `null` state the file did not
+allow, and a Cashflow 401 with no `title`. The first two were the file's fault, the third the code's.
+
+Run the stack test with the stack up: `node --test scripts/integration-test/stack.test.mjs` (about two
+minutes; most of it is the first retry, after 30 seconds, and a second approval waiting for a new code).
 
 ## 10. Not in this build
 
@@ -390,7 +438,7 @@ wait for approval.
 | Phase | Builds |
 | --- | --- |
 | 3 | **Built.** Migrations, outbox, dispatcher, receiver, signing, reconciliation, health, trace id, live messages; the `cashflow/` folder merged in |
-| 4 | Contract tests against the OpenAPI file; Compose tests for the success, receiver-down, duplicate and bad-signature flows |
+| 4 | **Built.** Contract tests against the OpenAPI file in both services; `docker-compose.integration.yml` and the gateway; `scripts/integration-test/stack.test.mjs` for the success, receiver-down, duplicate and bad-signature flows |
 | 5 | Visual directions (you choose), then the five screens and their motion |
 | 6 | The merge, one pull request, no merge by me |
 

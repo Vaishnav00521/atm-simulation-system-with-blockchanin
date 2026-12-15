@@ -17,6 +17,8 @@ import java.util.Base64;
  * @param cashflowToBankSecretPrevious the old one, while the secret is being changed
  * @param maxAttempts                tries before an event goes to the dead letters
  * @param reconcileCron              when yesterday is compared with what the Cashflow Platform holds
+ * @param allowPlainHttp             lets production call a plain http address; only for a private network such as
+ *                                   the local Docker network, never across the internet
  */
 @ConfigurationProperties("app.integration")
 public record IntegrationProperties(
@@ -26,7 +28,8 @@ public record IntegrationProperties(
         @DefaultValue("") String cashflowToBankSecret,
         @DefaultValue("") String cashflowToBankSecretPrevious,
         @DefaultValue("8") int maxAttempts,
-        @DefaultValue("0 0 2 * * *") String reconcileCron) {
+        @DefaultValue("0 0 2 * * *") String reconcileCron,
+        @DefaultValue("false") boolean allowPlainHttp) {
 
     public static final int MIN_SECRET_BYTES = 32;
 

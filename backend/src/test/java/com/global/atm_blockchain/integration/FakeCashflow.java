@@ -30,6 +30,10 @@ final class FakeCashflow {
     volatile String summary =
             "{\"date\":\"2000-01-01\",\"count\":0,\"moneyIn\":\"0.00\",\"moneyOut\":\"0.00\",\"lastSequence\":0}";
 
+    volatile String series = "{\"currency\":\"INR\",\"bucket\":\"DAY\",\"points\":[{\"start\":\"2026-12-01\","
+            + "\"moneyIn\":\"100.00\",\"moneyOut\":\"30.00\",\"net\":\"70.00\"}],"
+            + "\"totals\":{\"moneyIn\":\"100.00\",\"moneyOut\":\"30.00\",\"net\":\"70.00\"}}";
+
     FakeCashflow(String secretTheBankSignsWith) throws IOException {
         this.secret = secretTheBankSignsWith;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -78,6 +82,9 @@ final class FakeCashflow {
         if (path.endsWith("/summary")) {
             code = 200;
             answer = summary;
+        } else if (path.endsWith("/series")) {
+            code = 200;
+            answer = series;
         } else if (path.endsWith("/disconnect")) {
             code = 204;
             answer = "";

@@ -5,6 +5,7 @@ import com.global.atm_blockchain.config.properties.IntegrationProperties;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -18,9 +19,14 @@ public class IntegrationStartupCheck {
     private final IntegrationProperties properties;
     private final boolean production;
 
+    @Autowired
     public IntegrationStartupCheck(IntegrationProperties properties, AppProperties app) {
+        this(properties, app.security().requireSecrets());
+    }
+
+    IntegrationStartupCheck(IntegrationProperties properties, boolean production) {
         this.properties = properties;
-        this.production = app.security().requireSecrets();
+        this.production = production;
     }
 
     @PostConstruct
@@ -34,8 +40,14 @@ public class IntegrationStartupCheck {
                     + "(base64, at least 32 bytes) are needed. It will stay idle.");
             return;
         }
-        if (production && !"https".equals(URI.create(properties.cashflowServiceUrl()).getScheme())) {
-            throw new IllegalStateException("CASHFLOW_SERVICE_URL must be an https address in production.");
+        boolean https = "https".equals(URI.create(properties.cashflowServiceUrl()).getScheme());
+        if (production && !https) {
+            if (!properties.allowPlainHttp()) {
+                throw new IllegalStateException("CASHFLOW_SERVICE_URL must be an https address in production.");
+            }
+            // The signature protects the calls, but not from being read on the way
+            log.warn("The Cashflow Platform is reached over plain http (INTEGRATION_ALLOW_PLAIN_HTTP). "
+                    + "Use this only on a private network.");
         }
     }
 }
