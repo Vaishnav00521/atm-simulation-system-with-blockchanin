@@ -7,7 +7,21 @@
     "settings": "સેટિંગ્સ",
     "signOut": "સાઇન આઉટ",
     "menu": "મુખ્ય મેનૂ",
-    "language": "ભાષા"
+    "language": "ભાષા",
+    "more": "મેનૂ",
+    "openMenu": "મેનૂ ખોલો",
+    "closeMenu": "મેનૂ બંધ કરો",
+    "collapse": "મેનૂ નાનું કરો",
+    "expand": "મેનૂ મોટું કરો",
+    "hideAmounts": "રકમ છુપાવો",
+    "showAmounts": "રકમ બતાવો",
+    "live": "લાઇવ",
+    "connecting": "જોડાઈ રહ્યું છે",
+    "demoBank": "ડેમો બેંક",
+    "accountHolder": "ખાતાધારક",
+    "skip": "સામગ્રી પર જાઓ",
+    "home": "હોમ",
+    "schedulesShort": "નિર્ધારિત"
   },
   "assistant": {
     "privacy": "લિસા જાતે જવાબ ન આપી શકે તેવા પ્રશ્નો તમારા બેલેન્સ સાથે Google Gemini ને મોકલાઈ શકે છે. પાસવર્ડ કે અંગત વિગતો લખશો નહીં.",
@@ -21,7 +35,8 @@
     "stopVoice": "સાંભળવાનું બંધ કરો",
     "thinking": "વિચારી રહી છું…",
     "askBalance": "મારું બેલેન્સ",
-    "askHistory": "મારા વ્યવહાર"
+    "askHistory": "મારા વ્યવહાર",
+    "readOnly": "ફક્ત વાંચવા માટે: Lisa પૈસા મોકલી શકતી નથી."
   },
   "businessApp": {
     "title": "વ્યવસાયો માટે: સમયસર ચુકવણી મેળવો",

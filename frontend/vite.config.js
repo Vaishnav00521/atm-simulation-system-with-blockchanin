@@ -17,6 +17,9 @@ export default defineConfig({
     global: 'globalThis',
   },
   build: {
+    // The 3D scene (three.js) is one lazy chunk of about 136 KB compressed, fetched only on the
+    // sign-in page and only when 3D is allowed; scripts/check-size.js holds every budget
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         // Libraries that change less often than the application, so browsers keep them

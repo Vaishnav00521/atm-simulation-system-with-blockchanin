@@ -7,7 +7,21 @@
     "settings": "设置",
     "signOut": "退出登录",
     "menu": "主菜单",
-    "language": "语言"
+    "language": "语言",
+    "more": "菜单",
+    "openMenu": "打开菜单",
+    "closeMenu": "关闭菜单",
+    "collapse": "收起菜单",
+    "expand": "展开菜单",
+    "hideAmounts": "隐藏金额",
+    "showAmounts": "显示金额",
+    "live": "实时",
+    "connecting": "正在连接",
+    "demoBank": "演示银行",
+    "accountHolder": "账户持有人",
+    "skip": "跳到内容",
+    "home": "首页",
+    "schedulesShort": "定期"
   },
   "assistant": {
     "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额一起发送给 Google Gemini。请勿输入密码或个人信息。",
@@ -21,7 +35,8 @@
     "stopVoice": "停止聆听",
     "thinking": "思考中…",
     "askBalance": "余额",
-    "askHistory": "交易记录"
+    "askHistory": "交易记录",
+    "readOnly": "只读：Lisa 无法转移资金。"
   },
   "businessApp": {
     "title": "企业用户：按时收款",

@@ -1,11 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CalendarClock, Plus, Trash2, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, Plus, Send, Trash2 } from 'lucide-react';
 import api from '../api/axiosClient';
 import { queryClient, useConfig, useSchedules } from '../api/queries';
 import { errorMessage } from '../api/errors';
-import { formatAmount } from '../lib/format';
+import { currencySymbol, formatAmount } from '../lib/format';
 import { approvalHeader, useApproval } from '../hooks/useApproval';
+import { stagger, useMotionAllowed } from '../design/motion';
+import Badge from '../components/ui/Badge';
+import Card from '../components/ui/Card';
+import EmptyState from '../components/ui/EmptyState';
+import PageHeader from '../components/ui/PageHeader';
+import Sheet from '../components/ui/Sheet';
+import Skeleton from '../components/ui/Skeleton';
 
 // Spring cron: second minute hour day-of-month month day-of-week. Runs use the server's clock.
 const FREQUENCIES = [
@@ -13,6 +20,33 @@ const FREQUENCIES = [
   { label: 'Every Monday', cron: '0 0 12 * * MON' },
   { label: 'First of each month', cron: '0 0 12 1 * *' },
 ];
+const ICONS = { TRANSFER: Send, WITHDRAW: ArrowUpRight, DEPOSIT: ArrowDownRight };
+
+/** The rule in plain words, for the ones this screen makes; anything else is shown as it is. */
+const inWords = (cron) => {
+  const known = FREQUENCIES.find((frequency) => frequency.cron === cron);
+  return known ? `${known.label}, at 12:00 server time` : 'A custom rule';
+};
+
+/** "in 3 days", "in 5 hours": how long until the next run. */
+const countdown = (when, now) => {
+  const minutes = Math.round((new Date(when).getTime() - now) / 60_000);
+  if (minutes <= 0) return 'due now';
+  if (minutes < 60) return `in ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `in ${hours} h`;
+  return `in ${Math.round(hours / 24)} days`;
+};
+
+/** The current time, moving on each minute, for the countdowns. */
+const useNow = () => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+};
 
 const ScheduledTransactions = () => {
   const [problem, setProblem] = useState('');
@@ -21,6 +55,8 @@ const ScheduledTransactions = () => {
   const schedules = query.data ?? [];
   const loading = query.isPending;
   const error = problem || (query.error ? 'Failed to load scheduled transactions.' : '');
+  const now = useNow();
+  const allowed = useMotionAllowed();
 
   // Form State
   const [showForm, setShowForm] = useState(false);
@@ -40,7 +76,7 @@ const ScheduledTransactions = () => {
         type,
         amount,
         targetAddress: type === 'TRANSFER' ? targetAddress : null,
-        cronExpression
+        cronExpression,
       };
       // Money leaving later with nobody there is approved now
       const terms = { type, amount, recipient: payload.targetAddress ?? undefined, cronExpression };
@@ -66,135 +102,146 @@ const ScheduledTransactions = () => {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-[1200px] mx-auto p-4 sm:p-6 lg:p-8 space-y-8">
-      <div className="flex justify-between items-center bg-zinc-950 border border-zinc-800 p-8 rounded-3xl shadow-xl">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 bg-blue-600/20 text-blue-500 rounded-2xl flex items-center justify-center shadow-inner border border-blue-500/20">
-            <CalendarClock size={32} />
-          </div>
-          <div>
-            <h1 className="text-3xl font-black text-white">Scheduled Payments</h1>
-            <p className="text-blue-500 font-bold text-sm tracking-widest uppercase">Recurring payments</p>
-          </div>
-        </div>
-        <button 
-          onClick={() => setShowForm(!showForm)}
-          className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-xl font-bold transition-all flex items-center gap-2"
-        >
-          <Plus size={20} /> {showForm ? 'Cancel Form' : 'New Schedule'}
-        </button>
-      </div>
+    <div className="mx-auto w-full max-w-[1100px] space-y-8 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        eyebrow="Recurring payments"
+        description="Payments that repeat on a rule you choose. Each one is approved once, when you set it up, for exactly its terms."
+        actions={(
+          <button type="button" onClick={() => setShowForm(true)} className="btn btn-gold">
+            <Plus size={18} aria-hidden="true" /> New Schedule
+          </button>
+        )}
+      />
 
       {dialog}
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl flex items-center gap-3 font-bold">
-          <AlertCircle size={20} /> {error}
-        </div>
+        <p role="alert" className="note note-error flex items-center gap-3">
+          <AlertCircle size={18} aria-hidden="true" /> {error}
+        </p>
       )}
 
       {showForm && (
-        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="bg-zinc-950 border border-zinc-800 p-6 rounded-3xl overflow-hidden">
-          <form onSubmit={handleCreate} className="space-y-4">
-            <h3 className="text-xl font-bold text-white mb-4">Create Automation Rule</h3>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-zinc-500 uppercase">Transaction Type</label>
-                <select value={type} onChange={e => setType(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 appearance-none">
-                  <option value="TRANSFER">Transfer to a user</option>
-                  <option value="WITHDRAW">Withdrawal</option>
-                  {canDeposit && <option value="DEPOSIT">Deposit</option>}
-                </select>
-              </div>
+        <Sheet title="New schedule" onClose={() => setShowForm(false)}>
+          <form onSubmit={handleCreate} className="space-y-5">
+            <div>
+              <label htmlFor="schedule-type" className="field-label">Transaction Type</label>
+              <select id="schedule-type" value={type} onChange={(e) => setType(e.target.value)} className="field">
+                <option value="TRANSFER">Transfer to a user</option>
+                <option value="WITHDRAW">Withdrawal</option>
+                {canDeposit && <option value="DEPOSIT">Deposit</option>}
+              </select>
+            </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-zinc-500 uppercase">Amount</label>
-                <input type="number" value={amount} onChange={e => setAmount(e.target.value)} step="0.01" min="0" required className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500" placeholder="0.00" />
-              </div>
-
-              {type === 'TRANSFER' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-500 uppercase">Recipient Username</label>
-                  <input type="text" value={targetAddress} onChange={e => setTargetAddress(e.target.value)} required className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 font-mono text-sm" placeholder="username" />
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-zinc-500 uppercase">Repeats (at 12:00, server time)</label>
-                <select value={cronExpression} onChange={e => setCronExpression(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 appearance-none">
-                  {FREQUENCIES.map((frequency) => (
-                    <option key={frequency.cron} value={frequency.cron}>{frequency.label}</option>
-                  ))}
-                </select>
+            <div>
+              <label htmlFor="schedule-amount" className="field-label">Amount</label>
+              <div className="relative">
+                <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-display text-lg text-gold">{currencySymbol()}</span>
+                <input id="schedule-amount" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} step="0.01" min="0" required className="field numerals pl-10 font-display text-lg" placeholder="0.00" />
               </div>
             </div>
 
-            <div className="flex justify-end pt-4">
-              <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-xl font-bold shadow-[0_0_15px_rgba(37,99,235,0.3)] transition-all">
-                Activate Schedule
-              </button>
+            {type === 'TRANSFER' && (
+              <div>
+                <label htmlFor="schedule-recipient" className="field-label">Recipient Username</label>
+                <input id="schedule-recipient" type="text" value={targetAddress} onChange={(e) => setTargetAddress(e.target.value)} required className="field" placeholder="username" autoComplete="off" />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="schedule-rule" className="field-label">Repeats (at 12:00, server time)</label>
+              <select id="schedule-rule" value={cronExpression} onChange={(e) => setCronExpression(e.target.value)} className="field">
+                {FREQUENCIES.map((frequency) => (
+                  <option key={frequency.cron} value={frequency.cron}>{frequency.label}</option>
+                ))}
+              </select>
+              <p className="mt-2 text-xs text-ivory-3">The rule: <code className="rounded bg-white/5 px-1.5 py-0.5 text-ivory-2">{cronExpression}</code></p>
             </div>
+
+            <p className="note note-warn text-xs">Next you approve these terms. The bank then runs it on each date without asking again, until you cancel it.</p>
+
+            <button type="submit" className="btn btn-gold btn-lg w-full">
+              Activate Schedule
+            </button>
           </form>
-        </motion.div>
+        </Sheet>
       )}
 
-      <div className="bg-zinc-950 border border-zinc-800 rounded-3xl overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+      <Card className="overflow-hidden">
+        <div className="custom-scrollbar overflow-x-auto">
+          {/* A timeline: each row is a stop on one line, with its next run */}
+          <table className="stack-schedules w-full border-separate border-spacing-0 text-left text-sm">
+            <caption className="sr-only">Scheduled payments</caption>
             <thead>
-              <tr className="bg-black/50 border-b border-zinc-800 text-xs uppercase tracking-widest text-zinc-500">
-                <th className="p-5 font-bold">Type</th>
-                <th className="p-5 font-bold">Amount</th>
-                <th className="p-5 font-bold">Status</th>
-                <th className="p-5 font-bold">Next Execution</th>
-                <th className="p-5 font-bold text-right">Actions</th>
+              <tr className="text-[11px] uppercase tracking-[0.12em] text-ivory-3">
+                <th className="w-12 p-4"><span className="sr-only">Timeline</span></th>
+                <th className="p-4 font-semibold">Payment</th>
+                <th className="p-4 font-semibold">Amount</th>
+                <th className="p-4 font-semibold">Status</th>
+                <th className="p-4 font-semibold">Next run</th>
+                <th className="p-4 text-right font-semibold">Actions</th>
               </tr>
             </thead>
-            <tbody className="text-sm">
-              {loading ? (
-                <tr><td colSpan="5" className="p-5 text-center text-zinc-500">Loading schedules...</td></tr>
-              ) : schedules.length === 0 ? (
-                <tr><td colSpan="5" className="p-5 text-center text-zinc-500">No active schedules found.</td></tr>
-              ) : (
-                schedules.map((schedule) => (
-                  <tr key={schedule.id} className="border-b border-zinc-800/50 hover:bg-zinc-900/30 transition-colors">
-                    <td className="p-5 font-bold text-white flex items-center gap-2">
-                      <Clock size={16} className="text-blue-500" />
-                      {schedule.type}
-                      {schedule.targetAddress && <span className="text-zinc-500 font-normal">to {schedule.targetAddress}</span>}
+            <tbody>
+              {schedules.map((schedule, index) => {
+                const Icon = ICONS[schedule.type] ?? CalendarClock;
+                const last = index === schedules.length - 1;
+                return (
+                  <motion.tr
+                    key={schedule.id}
+                    initial={allowed ? { opacity: 0, y: 8 } : false}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: stagger(index), duration: 0.24 }}
+                    className={schedule.active ? '' : 'opacity-60'}
+                  >
+                    <td className="c-mark relative p-4 align-middle">
+                      <span aria-hidden="true" className={`absolute left-1/2 w-px -translate-x-1/2 bg-gradient-to-b from-gold/40 to-gold/10 ${index === 0 ? 'top-1/2' : 'top-0'} ${last ? 'bottom-1/2' : 'bottom-0'}`} />
+                      <span aria-hidden="true" className={`relative grid h-8 w-8 place-items-center rounded-full border ${schedule.active ? 'border-gold/50 bg-noir-2 text-gold shadow-[0_0_12px_rgba(216,183,110,0.3)]' : 'border-line-strong bg-noir-2 text-ivory-3'}`}>
+                        <Icon size={14} />
+                      </span>
                     </td>
-                    <td className="p-5 font-bold text-white font-mono">{formatAmount(schedule.amount, schedule.currency)}</td>
-                    <td className="p-5">
-                      {schedule.active ? (
-                        <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 w-max">
-                          <CheckCircle2 size={12} /> Active
+                    <td className="c-what p-4">
+                      <p className="font-medium text-ivory">
+                        {schedule.type}
+                        {schedule.targetAddress && <span className="font-normal text-ivory-2"> to {schedule.targetAddress}</span>}
+                      </p>
+                      <p className="mt-0.5 text-xs text-ivory-3">
+                        {inWords(schedule.cronExpression)}{schedule.cronExpression && <> · <code>{schedule.cronExpression}</code></>}
+                      </p>
+                    </td>
+                    <td className="c-amount numerals whitespace-nowrap p-4 font-display text-base text-ivory">{formatAmount(schedule.amount, schedule.currency)}</td>
+                    <td className="c-state p-4">
+                      {schedule.active ? <Badge tone="jade">Active</Badge> : <Badge tone="garnet">Cancelled</Badge>}
+                    </td>
+                    <td data-label="Next run" className="c-next whitespace-nowrap p-4">
+                      {schedule.active && schedule.nextExecutionTime ? (
+                        <span className="flex flex-col gap-1">
+                          <Badge tone="gold" dot={false} className="w-fit">{countdown(schedule.nextExecutionTime, now)}</Badge>
+                          <span className="numerals text-xs text-ivory-3">{new Date(schedule.nextExecutionTime).toLocaleString()}</span>
                         </span>
-                      ) : (
-                        <span className="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-1 rounded-full text-xs font-bold w-max">
-                          Cancelled
-                        </span>
-                      )}
+                      ) : <span className="text-ivory-3">—</span>}
                     </td>
-                    <td className="p-5 text-zinc-400 font-mono text-xs">
-                      {schedule.active && schedule.nextExecutionTime ? new Date(schedule.nextExecutionTime).toLocaleString() : '---'}
-                    </td>
-                    <td className="p-5 text-right">
+                    <td className="c-action p-4 text-right">
                       {schedule.active && (
-                        <button aria-label="Cancel schedule" onClick={() => handleCancel(schedule.id)} className="text-red-500 hover:text-red-400 hover:bg-red-500/10 p-2 rounded-lg transition-colors">
-                          <Trash2 size={18} />
+                        <button type="button" aria-label="Cancel schedule" onClick={() => handleCancel(schedule.id)} className="btn btn-danger btn-icon btn-sm">
+                          <Trash2 size={16} aria-hidden="true" />
                         </button>
                       )}
                     </td>
-                  </tr>
-                ))
-              )}
+                  </motion.tr>
+                );
+              })}
             </tbody>
           </table>
+          {loading && <div className="space-y-3 p-6"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>}
+          {!loading && schedules.length === 0 && (
+            <EmptyState icon={CalendarClock} title="No active schedules found.">
+              Set one up with New Schedule. Nothing is paid until you approve it.
+            </EmptyState>
+          )}
         </div>
-      </div>
-
-    </motion.div>
+      </Card>
+    </div>
   );
 };
 

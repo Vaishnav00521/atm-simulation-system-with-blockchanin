@@ -32,7 +32,7 @@ export default defineConfig([
   },
   {
     // Run with Node, not in the browser
-    files: ['*.config.js', 'e2e/**/*.js'],
+    files: ['*.config.js', 'e2e/**/*.js', 'scripts/**/*.js'],
     languageOptions: { globals: globals.node },
   },
 ])

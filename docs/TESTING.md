@@ -6,11 +6,13 @@
 (cd backend && ./mvnw verify)                        # API tests; needs Docker
 npm run lint --workspace=frontend
 npm run build
+npm run check:size --workspace=frontend              # after the build
 
 (cd backend && ./mvnw package -DskipTests)           # then the browser tests
 cd frontend
 npx playwright install chromium                      # once
 npm run test:e2e
+npm run test:visual                                  # screenshots; needs Docker
 ```
 
 Parts of the suite:
@@ -29,7 +31,9 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | --- | --- | --- | --- |
 | API | JUnit, Spring, Testcontainers | 185 tests, 33 classes | Rules, security and integrity against a real PostgreSQL |
 | Web static checks | ESLint, Vite build | | The app compiles and follows hook rules |
-| End to end | Playwright, Chromium | 22 tests | Main journeys through the real API |
+| Size budgets | `scripts/check-size.js` | 3 budgets | The first download, the fonts and the 3D chunk stay small |
+| End to end | Playwright, Chromium | 34 runs of 28 tests | Main journeys through the real API, some again with motion off |
+| Screenshots | Playwright in a Linux container | 6 screens at 2 widths | The screens still look as approved |
 | Load | k6 | 1 script | Behaviour under many users (not yet run) |
 
 ## The acceptance checks
@@ -71,10 +75,28 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | --- | --- |
 | `e2e/money.spec.js` (12) | Withdrawal and receipt, live transfer, read-only assistant, large payment alert, privacy shield on scroll and touch, passkey prompt against the shield, no factor no withdrawal, authenticator approval and cancel, daily limit, an unanswered payment stays Processing, scheduled payment, blockchain screens gone |
 | `e2e/sign-in.spec.js` (10) | Register, reload and sign out; second tab; authenticator sign-in; security phrase and password change; passkey sign-in; business app link; phone menu; the idle warning and "Logout Now"; keep-alive; hidden setup key and recovery codes |
+| `e2e/design.spec.js` (6) | No WebGL: the poster shows and sign-up works; motion off: no 3D; axe finds no serious problem on the main screens; the phone's bottom bar and menu; on a touch phone nothing scrolls sideways, runs off the edge (tables included), zooms or has a field under 16 px; an English page fetches only Latin fonts |
+
+The `reduced-motion` project runs six of the `money` and `sign-in` tests again with motion turned
+off.
 
 The harness starts its own database container and the API from `backend/target/`, with its own keys and
 raised limits. **Rebuild the jar after changing server code.** Passkeys use Chrome's virtual
 authenticator. Failed runs keep a trace.
+
+## Screenshot tests
+
+`npm run test:visual` builds the app and compares six screens (sign-in, dashboard, history,
+schedules, alerts, security settings), at a phone's and a laptop's width, with the images in
+`e2e/visual/__screenshots__/`. It runs in the Playwright Linux image, so that fonts draw the same
+on every machine, with a made-up account ([mock-api.js](../frontend/e2e/visual/mock-api.js)): no
+API or database is needed. Continuous integration does not run it.
+
+After an intended change in looks, rewrite the images and then look at them:
+
+```bash
+npm run test:visual -- --update-snapshots
+```
 
 ## Writing tests
 
@@ -104,9 +126,10 @@ service.
 ## Continuous integration
 
 [ci.yml](../.github/workflows/ci.yml) runs on pull requests and pushes to `main`: API tests, web
-lint and build, browser tests and a secret scan.
+lint, build and size budgets, browser tests and a secret scan.
 
 ## Not covered
 
-Load and soak behaviour, real devices and browsers other than Chromium, accessibility, a
-penetration test, and the accuracy of translations.
+Load and soak behaviour, real devices and browsers other than Chromium, screen reader use by a
+person, load speed and frame rate on a phone, a penetration test, and the accuracy of
+translations.

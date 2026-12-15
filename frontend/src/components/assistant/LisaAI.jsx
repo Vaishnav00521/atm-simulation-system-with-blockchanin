@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Mic, MicOff, Send, Sparkles, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Lock, Mic, MicOff, Send, Sparkles, X } from 'lucide-react';
 import api from '../../api/axiosClient';
 import { errorMessage } from '../../api/errors';
 import { languageFor } from '../../i18n/languages';
+import { useMotionAllowed } from '../../design/motion';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 /** The assistant: one floating chat, on every signed-in screen. */
 const LisaAI = () => {
   const { t, i18n } = useTranslation();
+  const allowed = useMotionAllowed();
   const language = languageFor(i18n.language);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -66,61 +69,93 @@ const LisaAI = () => {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} aria-label={t('assistant.open')} title={t('assistant.open')} className="fixed bottom-6 right-6 w-14 h-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg z-40 flex items-center justify-center">
-        <Sparkles size={24} />
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t('assistant.open')}
+        title={t('assistant.open')}
+        className="fixed bottom-24 right-4 z-40 grid h-14 w-14 place-items-center rounded-full border border-gold-light/40 bg-[radial-gradient(circle_at_30%_25%,#f2e1b0,#d8b76e_45%,#8a6a2c)] text-gold-ink shadow-e3 transition-transform duration-quick hover:scale-105 motion-safe:animate-[breathe_4s_ease-in-out_infinite] lg:bottom-6 lg:right-6"
+      >
+        <Sparkles size={24} aria-hidden="true" />
       </button>
     );
   }
 
+  const bubble = {
+    user: 'ml-auto rounded-br-md bg-gradient-to-br from-gold to-gold-deep text-gold-ink',
+    error: 'rounded-bl-md border border-garnet/30 bg-garnet/10 text-[#ffb4b7]',
+    lisa: 'rounded-bl-md border border-line bg-white/[0.04] text-ivory',
+  };
+
   return (
-    <section aria-label="Lisa" className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[400px] h-[600px] max-h-[calc(100vh-2rem)] bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl flex flex-col z-50 overflow-hidden">
-      <header className="border-b border-zinc-800 p-4 flex justify-between items-center">
-        <div>
-          <h3 className="text-white font-bold text-lg flex items-center gap-2"><Sparkles size={18} className="text-emerald-400" /> Lisa</h3>
-          <p className="text-xs text-zinc-500">{t('assistant.role')}</p>
+    <motion.section
+      aria-label="Lisa"
+      initial={allowed ? { opacity: 0, y: 24, scale: 0.97 } : { opacity: 0 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      style={{ transformOrigin: 'bottom right' }}
+      className="glass glass-edge fixed bottom-4 left-4 right-4 z-50 flex h-[600px] max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-dialog sm:left-auto sm:w-[400px]"
+    >
+      <header className="flex items-center justify-between border-b border-line p-4">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-[radial-gradient(circle_at_30%_25%,#f2e1b0,#d8b76e_45%,#8a6a2c)] text-gold-ink"><Sparkles size={18} /></span>
+          <div>
+            <h3 className="font-display text-lg text-ivory">Lisa</h3>
+            <p className="text-xs text-ivory-3">{t('assistant.role')}</p>
+          </div>
         </div>
-        <button type="button" onClick={() => setOpen(false)} aria-label={t('assistant.close')} className="text-zinc-400 hover:text-white p-2 bg-zinc-900 rounded-xl">
-          <X size={18} />
+        <button type="button" onClick={() => setOpen(false)} aria-label={t('assistant.close')} className="btn btn-ghost btn-icon btn-sm">
+          <X size={18} aria-hidden="true" />
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar" aria-live="polite">
-        <p className="max-w-[85%] p-3 rounded-2xl text-sm bg-zinc-900 border border-zinc-800 text-zinc-300">{t('assistant.welcome')}</p>
+      <div className="custom-scrollbar flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+        <p className={`max-w-[85%] rounded-2xl p-3 text-sm ${bubble.lisa}`}>{t('assistant.welcome')}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-ivory-3"><Lock size={12} aria-hidden="true" /> {t('assistant.readOnly')}</p>
         {messages.length === 0 && (
           <div className="flex flex-wrap gap-2">
             {['askBalance', 'askHistory'].map((key) => (
-              <button key={key} type="button" onClick={() => ask(t(`assistant.${key}`))} className="px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-300 hover:border-emerald-500/50">
+              <button key={key} type="button" onClick={() => ask(t(`assistant.${key}`))} className="btn btn-glass btn-sm rounded-full">
                 {t(`assistant.${key}`)}
               </button>
             ))}
           </div>
         )}
         {messages.map((message) => (
-          <p key={message.id} className={`w-fit max-w-[85%] p-3 rounded-2xl text-sm whitespace-pre-wrap break-words ${
-            message.from === 'user' ? 'ml-auto bg-emerald-600 text-white'
-              : message.from === 'error' ? 'bg-red-500/10 border border-red-500/30 text-red-400'
-                : 'bg-zinc-900 border border-zinc-800 text-zinc-300'}`}
+          <motion.p
+            key={message.id}
+            initial={allowed ? { opacity: 0, y: 8 } : { opacity: 0 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className={`w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${bubble[message.from] ?? bubble.lisa}`}
           >
             {message.text}
-          </p>
+          </motion.p>
         ))}
-        {busy && <p className="flex items-center gap-2 text-xs text-emerald-400"><Loader2 size={14} className="animate-spin" /> {t('assistant.thinking')}</p>}
+        {busy && (
+          <p className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-md border border-line bg-white/[0.04] px-3 py-2.5 text-xs text-ivory-2">
+            <span aria-hidden="true" className="flex gap-1">
+              {[0, 1, 2].map((dot) => <span key={dot} className="h-1.5 w-1.5 rounded-full bg-gold motion-safe:animate-bounce" style={{ animationDelay: `${dot * 120}ms` }} />)}
+            </span>
+            {t('assistant.thinking')}
+          </p>
+        )}
         <div ref={end} />
       </div>
 
-      <form onSubmit={(event) => { event.preventDefault(); ask(input); }} className="p-3 border-t border-zinc-800 flex gap-2">
-        <input type="text" value={input} maxLength={1000} onChange={(e) => setInput(e.target.value)} placeholder={t('assistant.placeholder')} aria-label={t('assistant.placeholder')} className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-emerald-500" />
+      <form onSubmit={(event) => { event.preventDefault(); ask(input); }} className="flex gap-2 border-t border-line p-3">
+        <input type="text" value={input} maxLength={1000} onChange={(e) => setInput(e.target.value)} placeholder={t('assistant.placeholder')} aria-label={t('assistant.placeholder')} className="field min-w-0 flex-1 rounded-full" />
         {Recognition && (
-          <button type="button" onClick={toggleVoice} aria-label={t(listening ? 'assistant.stopVoice' : 'assistant.voice')} className={`p-3 rounded-xl ${listening ? 'text-red-500 bg-red-500/10' : 'text-zinc-400 bg-zinc-900'}`}>
-            {listening ? <MicOff size={18} /> : <Mic size={18} />}
+          <button type="button" onClick={toggleVoice} aria-label={t(listening ? 'assistant.stopVoice' : 'assistant.voice')} className={`btn btn-icon rounded-full ${listening ? 'btn-danger' : 'btn-glass'}`}>
+            {listening ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
           </button>
         )}
-        <button type="submit" disabled={!input.trim() || busy} aria-label={t('assistant.send')} className="p-3 rounded-xl bg-emerald-600 text-white disabled:opacity-40">
-          <Send size={18} />
+        <button type="submit" disabled={!input.trim() || busy} aria-label={t('assistant.send')} className="btn btn-gold btn-icon rounded-full">
+          <Send size={18} aria-hidden="true" />
         </button>
       </form>
-      <p className="px-4 pb-3 text-[11px] leading-snug text-zinc-500">{t('assistant.privacy')}</p>
-    </section>
+      <p className="px-4 pb-3 text-[11px] leading-snug text-ivory-3">{t('assistant.privacy')}</p>
+    </motion.section>
   );
 };
 

@@ -69,6 +69,8 @@ Browser and load tests, and what each proves: [docs/TESTING.md](docs/TESTING.md)
 | [Database](docs/DATABASE.md) | Tables, grants, migrations and the hash chain |
 | [API](docs/API.md) | Every endpoint, error and rate limit |
 | [Implementation](docs/IMPLEMENTATION.md) | The five phases, their results and what is left |
+| [Frontend plan](docs/FRONTEND_PLAN.md) | The redesign of both web apps, with motion and 3D: plan and status |
+| [Enhancement plan](docs/ENHANCEMENT_PLAN.md) | Next features for both apps: controls, insights, risk scoring, automatic reminders |
 | [Setup](docs/SETUP.md) | Install, configure and deploy |
 | [Feature development](docs/FEATURE_DEVELOPMENT.md) | How to change the project safely |
 | [Authentication and security](docs/SECURITY.md) | Sign-in, approvals, data protection and limits |

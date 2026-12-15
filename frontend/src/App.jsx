@@ -1,23 +1,25 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
-import { 
-  LogOut, LayoutDashboard,
-  Settings as SettingsIcon, Menu, X, ShieldCheck, Eye, EyeOff, Globe, ClipboardList, Bell
+import {
+  Bell, CalendarClock, ChevronsLeft, ChevronsRight, ClipboardList, Eye, EyeOff, LayoutDashboard,
+  LogOut, Menu, Settings as SettingsIcon, X,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import './i18n';
 import AntiPhishingBanner from './components/session/AntiPhishingBanner';
 import BusinessAppLink from './components/layout/BusinessAppLink';
 import IdleCountdownModal from './components/session/IdleCountdownModal';
 import LanguageSelector from './components/layout/LanguageSelector';
+import PageTransition from './components/ui/PageTransition';
+import Toaster from './components/ui/Toast';
+import { spring } from './design/motion';
 import { useIdleTimeout } from './hooks/useIdleTimeout';
 import { useLiveUpdates } from './hooks/useLiveUpdates';
 import { keepSessionAlive } from './api/axiosClient';
 import { useAlerts } from './api/queries';
 import { useAuth } from './context/authContext';
 import { GlobalContext, useGlobal } from './context/preferences';
-
 
 // Each screen is downloaded when it is first opened
 const Login = lazy(() => import('./pages/Login'));
@@ -29,8 +31,8 @@ const ScheduledTransactions = lazy(() => import('./pages/ScheduledTransactions')
 const LisaAI = lazy(() => import('./components/assistant/LisaAI'));
 
 const Spinner = () => (
-  <div className="flex h-full items-center justify-center" role="status" aria-label="Loading">
-    <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+  <div className="flex h-full min-h-[50vh] items-center justify-center" role="status" aria-label="Loading">
+    <div className="h-9 w-9 rounded-full border-2 border-gold/80 border-t-transparent animate-spin" />
   </div>
 );
 
@@ -41,111 +43,245 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
-const Sidebar = ({ isOpen, setIsOpen }) => {
-  const { privacyMode, setPrivacyMode } = useGlobal();
-  const location = useLocation();
-  const { user, logout, isAuthenticated } = useAuth();
+/** The places in the app, in the order of the menu. */
+const usePlaces = () => {
   const { t } = useTranslation();
+  const { isAuthenticated } = useAuth();
   const unseen = useAlerts({}, isAuthenticated).data?.unacknowledged ?? 0;
-  const currentUsername = user?.username || 'Guest';
-  
-  const displayUsername = privacyMode && currentUsername.length > 2 
-    ? `${currentUsername[0]}********${currentUsername[currentUsername.length - 1]}`
-    : currentUsername;
-  
-  if (location.pathname === '/login') return null;
-
-  const navItems = [
-    { path: '/dashboard', icon: <LayoutDashboard size={20} />, label: t('nav.dashboard') },
-    { path: '/schedules', icon: <Globe size={20} />, label: t('nav.schedules') },
-    { path: '/activity', icon: <ClipboardList size={20} />, label: t('nav.activity') },
-    { path: '/alerts', icon: <Bell size={20} />, label: t('nav.alerts'), badge: unseen },
+  return [
+    { path: '/dashboard', icon: LayoutDashboard, label: t('nav.dashboard'), short: t('nav.home') },
+    { path: '/schedules', icon: CalendarClock, label: t('nav.schedules'), short: t('nav.schedulesShort') },
+    { path: '/activity', icon: ClipboardList, label: t('nav.activity') },
+    { path: '/alerts', icon: Bell, label: t('nav.alerts'), badge: unseen },
+    { path: '/settings', icon: SettingsIcon, label: t('nav.settings') },
   ];
+};
+
+const Count = ({ value }) => (value > 0
+  ? <span className="ml-auto min-w-5 rounded-full bg-ochre px-1.5 py-0.5 text-center text-[11px] font-bold leading-4 text-gold-ink" aria-label={`${value} not yet seen`}>{value}</span>
+  : null);
+
+const Brand = ({ compact }) => (
+  <span className="flex items-baseline gap-1.5 font-display text-xl tracking-tight text-ivory">
+    {compact ? <span className="gold-text text-2xl font-semibold">G</span> : <>Global <span className="gold-text font-semibold">ATM</span></>}
+  </span>
+);
+
+/** Desktop: a glass rail on the left, 264 px wide or 76 px with icons only. */
+const Rail = () => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { user, logout } = useAuth();
+  const { privacyMode } = useGlobal();
+  const places = usePlaces();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('atm_rail') === 'collapsed');
+  const name = user?.username || '';
+  const shownName = privacyMode && name.length > 2 ? `${name[0]}••••${name[name.length - 1]}` : name;
+
+  const toggle = () => {
+    localStorage.setItem('atm_rail', collapsed ? 'open' : 'collapsed');
+    setCollapsed(!collapsed);
+  };
 
   return (
-    <>
-      <AnimatePresence>
-        {isOpen && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsOpen(false)} className="fixed inset-0 bg-black/80 z-40 lg:hidden backdrop-blur-sm" />}
-      </AnimatePresence>
+    <nav aria-label={t('nav.menu')} className={`glass relative z-20 hidden h-screen shrink-0 flex-col border-y-0 border-l-0 transition-[width] duration-base ease-out lg:flex ${collapsed ? 'w-[76px]' : 'w-[264px]'}`}>
+      <div className={`flex items-center gap-2 px-5 pb-4 pt-6 ${collapsed ? 'justify-center px-0' : 'justify-between'}`}>
+        <div className="min-w-0">
+          <Brand compact={collapsed} />
+          {!collapsed && <p className="eyebrow mt-1">{t('nav.demoBank')}</p>}
+        </div>
+      </div>
 
-      <motion.nav className={`fixed lg:static top-0 left-0 h-screen w-72 bg-zinc-950 border-r border-zinc-800 flex flex-col z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
-        <div className="px-6 py-4 flex items-center justify-between border-b border-zinc-800/50">
-          <div>
-            <h1 className="text-2xl font-black text-white tracking-widest flex items-center gap-2">GLOBAL<span className="text-emerald-500">ATM</span></h1>
-            <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold mt-1 flex items-center gap-1.5"><ShieldCheck size={12} className="text-emerald-500" /> Demo bank</p>
+      <div className="hide-scrollbar flex-1 overflow-y-auto px-3">
+        <ul className="space-y-1">
+          {places.map(({ path, icon: Icon, label, badge }) => {
+            const active = location.pathname === path;
+            return (
+              <li key={path}>
+                <Link
+                  to={path}
+                  title={collapsed ? label : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors duration-quick ${collapsed ? 'justify-center' : ''} ${active ? 'text-ivory' : 'text-ivory-2 hover:bg-white/[0.04] hover:text-ivory'}`}
+                >
+                  {active && (
+                    <motion.span layoutId="rail-marker" transition={spring} aria-hidden="true" className="absolute inset-0 rounded-xl border border-gold/25 bg-gradient-to-r from-gold/[0.14] to-gold/[0.02]">
+                      <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-gold shadow-[0_0_12px_rgba(216,183,110,0.8)]" />
+                    </motion.span>
+                  )}
+                  <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={`relative shrink-0 ${active ? 'text-gold' : ''}`} />
+                  <span className={`relative truncate ${collapsed ? 'sr-only' : ''}`}>{label}</span>
+                  {badge > 0 && (collapsed
+                    ? <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ochre" aria-label={`${badge} not yet seen`} />
+                    : <span className="relative ml-auto"><Count value={badge} /></span>)}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        {!collapsed && (
+          <div className="mt-5 space-y-3 pb-4">
+            <BusinessAppLink />
+            <AntiPhishingBanner />
           </div>
-          <button onClick={() => setIsOpen(false)} className="lg:hidden text-zinc-400 hover:text-white p-2 bg-zinc-900 rounded-lg"><X size={20} /></button>
-        </div>
+        )}
+      </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar">
-        <div className="px-4 py-4 space-y-1">
-          <p className="text-xs font-bold text-zinc-600 uppercase tracking-widest px-4 mb-2">{t('nav.menu')}</p>
-          {navItems.map((item) => (
-            <Link key={item.path} to={item.path} onClick={() => setIsOpen(false)} className={`flex items-center gap-4 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${location.pathname === item.path ? 'bg-emerald-500/10 text-emerald-400 border-l-2 border-emerald-500 shadow-inner' : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'}`}>
-              {item.icon} {item.label}
-              {item.badge > 0 && <span className="ml-auto min-w-5 px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-xs font-black text-center" aria-label={`${item.badge} not yet seen`}>{item.badge}</span>}
-            </Link>
-          ))}
-          <div className="pt-2"><BusinessAppLink /></div>
-        </div>
-
-        {/* Anti-Phishing Banner */}
-        <AntiPhishingBanner />
-
-        {/* Language Selector */}
-        <LanguageSelector />
-        </div>
-
-        <div className="p-4 border-t border-zinc-800 bg-black/50 space-y-1">
-          <div className="flex items-center gap-3 mb-2 p-3 bg-zinc-900 border border-zinc-800 rounded-xl">
-            <div className="w-10 h-10 rounded-lg bg-emerald-600 flex items-center justify-center font-bold text-white uppercase shadow-inner">{currentUsername.charAt(0)}</div>
-            <div className="overflow-hidden flex-1">
-              <p className="text-sm font-bold text-white truncate">{displayUsername}</p>
-              <p className="text-xs text-zinc-500 font-mono">Account holder</p>
-            </div>
-            <button 
-              onClick={() => setPrivacyMode(!privacyMode)} 
-              className={`p-1.5 rounded-lg transition-colors ${privacyMode ? 'bg-emerald-500/20 text-emerald-500' : 'bg-black/50 border border-zinc-800 text-zinc-400 hover:text-white'}`} 
-              title="Toggle Privacy Mode"
-            >
-              {privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
+      <div className="space-y-2 border-t border-line p-3">
+        {!collapsed && (
+          <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gold/40 bg-gradient-to-br from-gold/30 to-gold-deep/10 font-display text-base uppercase text-gold-light">{name.charAt(0)}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-ivory">{shownName}</span>
+              <span className="block text-xs text-ivory-3">{t('nav.accountHolder')}</span>
+            </span>
           </div>
-
-          {/* 🔴 Now a functional link */}
-          <Link to="/settings" onClick={() => setIsOpen(false)} className={`flex w-full items-center gap-3 px-4 py-2.5 text-sm font-bold transition-all rounded-xl ${location.pathname === '/settings' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'text-zinc-500 hover:text-white hover:bg-zinc-900'}`}>
-            <SettingsIcon size={20} /> {t('nav.settings')}
-          </Link>
-          <button onClick={logout} className="flex w-full items-center gap-3 px-4 py-2.5 text-sm font-bold text-red-500 hover:bg-red-500/10 rounded-xl transition-all"><LogOut size={20} /> {t('nav.signOut')}</button>
-        </div>
-      </motion.nav>
-    </>
+        )}
+        <button type="button" onClick={logout} title={collapsed ? t('nav.signOut') : undefined} className={`btn btn-ghost w-full text-garnet hover:text-garnet ${collapsed ? 'btn-icon' : 'justify-start'}`}>
+          <LogOut size={18} aria-hidden="true" /> <span className={collapsed ? 'sr-only' : ''}>{t('nav.signOut')}</span>
+        </button>
+        <button type="button" onClick={toggle} aria-label={collapsed ? t('nav.expand') : t('nav.collapse')} className={`btn btn-ghost btn-sm w-full text-ivory-3 ${collapsed ? '' : 'justify-start'}`}>
+          {collapsed ? <ChevronsRight size={16} aria-hidden="true" /> : <><ChevronsLeft size={16} aria-hidden="true" /> {t('nav.collapse')}</>}
+        </button>
+      </div>
+    </nav>
   );
 };
 
-const App = () => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [privacyMode, setPrivacyMode] = useState(false);
-  const { isAuthenticated, logout } = useAuth();
+/** The live connection: a breathing dot while updates arrive. */
+const LiveDot = () => {
+  const { t } = useTranslation();
+  const { live } = useGlobal();
+  return (
+    <span role="status" className="flex items-center gap-2 rounded-full border border-line bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-ivory-2">
+      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${live ? 'bg-jade animate-[pulse-dot_2.4s_ease-in-out_infinite]' : 'bg-ivory-3'}`} />
+      {/* On phones the dot speaks for itself, so that the screen's name has room */}
+      <span className="sr-only sm:not-sr-only">{live ? t('nav.live') : t('nav.connecting')}</span>
+    </span>
+  );
+};
 
-  const { showCountdown, countdown, resetTimer } = useIdleTimeout(isAuthenticated, logout, keepSessionAlive);
-  const live = useLiveUpdates(isAuthenticated);
+const PrivacyToggle = () => {
+  const { t } = useTranslation();
+  const { privacyMode, setPrivacyMode } = useGlobal();
+  const label = privacyMode ? t('nav.showAmounts') : t('nav.hideAmounts');
+  return (
+    <button type="button" onClick={() => setPrivacyMode(!privacyMode)} aria-pressed={privacyMode} aria-label={label} title={label} className={`btn btn-icon btn-sm ${privacyMode ? 'btn-glass text-gold' : 'btn-ghost'}`}>
+      {privacyMode ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+    </button>
+  );
+};
+
+/** The screen's name (its one h1), the live dot, privacy and, on wide screens, the language. */
+const TopBar = () => {
+  const location = useLocation();
+  const places = usePlaces();
+  const title = places.find((place) => place.path === location.pathname)?.label ?? '';
+  return (
+    <header className="relative z-20 flex items-center justify-between gap-3 border-b border-line bg-noir/40 px-4 py-3 backdrop-blur-md sm:px-6 lg:px-8">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="lg:hidden"><Brand compact /></span>
+        <h1 className="truncate font-display text-xl text-ivory sm:text-2xl">{title}</h1>
+      </div>
+      <div className="flex items-center gap-2">
+        <LiveDot />
+        <PrivacyToggle />
+        <div className="hidden lg:block"><LanguageSelector compact /></div>
+      </div>
+    </header>
+  );
+};
+
+/** Phones: a bottom bar within thumb reach, and a sheet with the rest. */
+const BottomBar = () => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { logout } = useAuth();
+  const places = usePlaces();
+  const [open, setOpen] = useState(false);
+  const inBar = places.filter((place) => ['/dashboard', '/schedules', '/alerts'].includes(place.path));
+  const inSheet = places.filter((place) => ['/activity', '/settings'].includes(place.path));
+  const close = () => setOpen(false);
 
   return (
-    <GlobalContext.Provider value={{ privacyMode, setPrivacyMode, live }}>
-      <Router>
-        <div className="min-h-screen bg-black text-zinc-200 selection:bg-emerald-500/30 font-sans flex overflow-hidden">
-          <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
-          
-          <div className="flex-1 flex flex-col h-screen overflow-hidden">
-            <div className="lg:hidden bg-zinc-950 border-b border-zinc-800 p-4 flex justify-between items-center z-30 shadow-md">
-               <h1 className="text-lg font-black text-white tracking-widest flex items-center gap-1">GLOBAL<span className="text-emerald-500">ATM</span></h1>
-               {isAuthenticated && <button onClick={() => setSidebarOpen(true)} aria-label="Open menu" className="text-zinc-400 p-2 bg-zinc-900 rounded-lg"><Menu size={20} /></button>}
-            </div>
+    <div className="lg:hidden">
+      {open && <button type="button" aria-hidden="true" tabIndex={-1} onClick={close} className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" />}
 
-            <main className="flex-1 overflow-y-auto custom-scrollbar relative">
-              <Suspense fallback={<Spinner />}>
-              <Routes>
+      {/* Always there, below the screen until opened, so the page never jumps when it opens */}
+      <div
+        inert={!open}
+        onKeyDown={(event) => event.key === 'Escape' && close()}
+        className={`glass glass-edge fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-dialog px-4 pb-8 pt-3 transition-[transform,visibility] duration-base ease-out ${open ? 'visible translate-y-0' : 'invisible translate-y-full'}`}
+      >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
+        <div className="mb-3 flex items-center justify-between">
+          <Brand />
+          <button type="button" onClick={close} aria-label={t('nav.closeMenu')} className="btn btn-ghost btn-icon btn-sm"><X size={18} aria-hidden="true" /></button>
+        </div>
+        <ul className="space-y-1">
+          {inSheet.map(({ path, icon: Icon, label }) => (
+            <li key={path}>
+              <Link to={path} onClick={close} aria-current={location.pathname === path ? 'page' : undefined} className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-base ${location.pathname === path ? 'bg-gold/10 text-ivory' : 'text-ivory-2'}`}>
+                <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={location.pathname === path ? 'text-gold' : ''} /> {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 space-y-3">
+          <BusinessAppLink />
+          <AntiPhishingBanner />
+          <LanguageSelector />
+          <button type="button" onClick={logout} className="btn btn-danger w-full"><LogOut size={18} aria-hidden="true" /> {t('nav.signOut')}</button>
+        </div>
+      </div>
+
+      <nav aria-label={t('nav.menu')} className="glass fixed inset-x-0 bottom-0 z-30 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)]">
+        <ul className="grid grid-cols-4">
+          {inBar.map(({ path, icon: Icon, label, short, badge }) => {
+            const active = location.pathname === path;
+            return (
+              <li key={path}>
+                <Link to={path} aria-current={active ? 'page' : undefined} className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? 'text-gold' : 'text-ivory-2'}`}>
+                  {active && <motion.span layoutId="bar-marker" transition={spring} aria-hidden="true" className="absolute top-0 h-[3px] w-10 rounded-full bg-gold shadow-[0_0_12px_rgba(216,183,110,0.8)]" />}
+                  <span className="relative">
+                    <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
+                    {badge > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-ochre px-1 text-center text-[10px] font-bold leading-4 text-gold-ink" aria-label={`${badge} not yet seen`}>{badge}</span>}
+                  </span>
+                  <span className="max-w-full truncate px-1">{short || label}</span>
+                </Link>
+              </li>
+            );
+          })}
+          <li>
+            <button type="button" onClick={() => setOpen(true)} aria-label={t('nav.openMenu')} aria-expanded={open} className="flex min-h-[60px] w-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-ivory-2">
+              <Menu size={22} strokeWidth={1.75} aria-hidden="true" />
+              <span aria-hidden="true">{t('nav.more')}</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  );
+};
+
+const Shell = () => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { isAuthenticated } = useAuth();
+  const framed = isAuthenticated && location.pathname !== '/login';
+
+  return (
+    <div className="relative flex min-h-screen overflow-hidden font-sans text-ivory">
+      <div className="ambient" aria-hidden="true" />
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[600] focus:rounded-lg focus:bg-gold focus:px-4 focus:py-2 focus:text-gold-ink">{t('nav.skip')}</a>
+      {framed && <Rail />}
+
+      <div className="relative z-10 flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
+        {framed && <TopBar />}
+        <main id="content" className={`custom-scrollbar relative flex-1 overflow-y-auto ${framed ? 'pb-24 lg:pb-0' : ''}`}>
+          <Suspense fallback={<Spinner />}>
+            <PageTransition key={location.pathname} className="min-h-full">
+              <Routes location={location}>
                 <Route path="/login" element={<Login />} />
                 <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/schedules" element={<ProtectedRoute><ScheduledTransactions /></ProtectedRoute>} />
@@ -154,21 +290,41 @@ const App = () => {
                 <Route path="/alerts" element={<ProtectedRoute><Alerts /></ProtectedRoute>} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
-              </Suspense>
-            </main>
-          </div>
+            </PageTransition>
+          </Suspense>
+        </main>
+      </div>
 
-          {isAuthenticated && <Suspense fallback={null}><LisaAI /></Suspense>}
-        </div>
-      </Router>
+      {framed && <BottomBar />}
+      {isAuthenticated && <Suspense fallback={null}><LisaAI /></Suspense>}
+    </div>
+  );
+};
 
-      {/* Idle Timeout Auto-Eject */}
-      <IdleCountdownModal
-        show={showCountdown}
-        countdown={countdown}
-        onStayLoggedIn={resetTimer}
-        onLogout={logout}
-      />
+const App = () => {
+  const [privacyMode, setPrivacyMode] = useState(false);
+  const { isAuthenticated, logout } = useAuth();
+
+  const { showCountdown, countdown, resetTimer } = useIdleTimeout(isAuthenticated, logout, keepSessionAlive);
+  const live = useLiveUpdates(isAuthenticated);
+
+  return (
+    <GlobalContext.Provider value={{ privacyMode, setPrivacyMode, live }}>
+      {/* With motion turned off, framer-motion keeps only opacity changes */}
+      <MotionConfig reducedMotion="user">
+        <Router>
+          <Shell />
+        </Router>
+
+        {/* Idle Timeout Auto-Eject */}
+        <IdleCountdownModal
+          show={showCountdown}
+          countdown={countdown}
+          onStayLoggedIn={resetTimer}
+          onLogout={logout}
+        />
+        <Toaster />
+      </MotionConfig>
     </GlobalContext.Provider>
   );
 };

@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
+  // Screenshots have their own configuration and run in Linux: playwright.visual.config.js
+  testIgnore: ['visual/**'],
   globalTeardown: './e2e/stop-database.js',
   timeout: 60_000,
   // The API keeps rate limits in memory, so tests share one server
@@ -17,7 +19,15 @@ export default defineConfig({
     baseURL: 'http://localhost:5173',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      // The main paths again, with motion turned off as some visitors ask for
+      name: 'reduced-motion',
+      use: { ...devices['Desktop Chrome'], reducedMotion: 'reduce' },
+      grep: [/register, stay signed in/, /withdraw, then find it/, /transfer appears/, /idle warning stays/, /authenticator code/],
+    },
+  ],
   webServer: [
     {
       command: 'node e2e/start-api.js',

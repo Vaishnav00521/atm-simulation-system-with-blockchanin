@@ -5,7 +5,7 @@ import { updateSession } from '../../api/session';
 import RecoveryCodes from './RecoveryCodes';
 import TotpSetupModal from './TotpSetupModal';
 
-const inputClass = 'w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-emerald-500';
+const inputClass = 'field';
 
 /** Turning the authenticator app on and off, and replacing recovery codes. */
 const TwoFactorPanel = () => {
@@ -47,18 +47,18 @@ const TwoFactorPanel = () => {
   };
 
   return (
-    <div className="bg-black border border-zinc-800 p-5 rounded-2xl space-y-4">
+    <div id="security-2fa" tabIndex={-1} className="scroll-mt-6 space-y-4 rounded-card border border-line bg-noir/60 p-5 outline-none">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
-          <h4 className="text-white font-bold flex items-center gap-2"><Lock className="text-emerald-500" size={18} /> Authenticator App (2FA)</h4>
-          <p className="text-sm text-zinc-500 mt-1">
+          <h3 className="flex items-center gap-2 font-medium text-ivory"><Lock aria-hidden="true" className="text-gold" size={18} /> Authenticator App (2FA)</h3>
+          <p className="mt-1 text-sm text-ivory-2">
             {status?.enabled
               ? `On. ${status.recoveryCodesLeft} recovery codes left.`
               : 'Use an authenticator app to generate one-time codes.'}
           </p>
         </div>
         {status && !status.enabled && (
-          <button type="button" onClick={() => setSetupOpen(true)} className="bg-emerald-600/10 text-emerald-500 border border-emerald-500/20 hover:bg-emerald-600 hover:text-white px-4 py-2 rounded-lg text-sm font-bold">
+          <button type="button" onClick={() => setSetupOpen(true)} className="btn btn-gold">
             Set up
           </button>
         )}
@@ -71,17 +71,17 @@ const TwoFactorPanel = () => {
             <input type="password" autoComplete="one-time-code" aria-label="Authenticator or recovery code" placeholder="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} className={inputClass} />
           </div>
           <div className="flex flex-wrap gap-3">
-            <button type="button" disabled={!password || !code} onClick={() => act('disable')} className="bg-red-500/10 text-red-400 border border-red-500/20 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-bold">
+            <button type="button" disabled={!password || !code} onClick={() => act('disable')} className="btn btn-danger">
               Turn off 2FA
             </button>
-            <button type="button" disabled={!password || !code} onClick={() => act('codes')} className="bg-zinc-900 text-white border border-zinc-800 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-bold">
+            <button type="button" disabled={!password || !code} onClick={() => act('codes')} className="btn btn-glass">
               New recovery codes
             </button>
           </div>
         </div>
       )}
 
-      {message && <p role="status" className="text-sm text-zinc-300">{message}</p>}
+      {message && <p role="status" className="text-sm text-ivory-2">{message}</p>}
       {codes && <RecoveryCodes codes={codes} />}
 
       <TotpSetupModal isOpen={setupOpen} onClose={() => setSetupOpen(false)} onComplete={load} />

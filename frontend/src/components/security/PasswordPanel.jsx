@@ -31,25 +31,27 @@ const PasswordPanel = () => {
   };
 
   return (
-    <form onSubmit={submit} className="bg-black border border-zinc-800 p-5 rounded-2xl space-y-4">
+    <form id="security-password" onSubmit={submit} className="space-y-4 rounded-card border border-line bg-noir/60 p-5">
       <div>
-        <h4 className="text-white font-bold flex items-center gap-2"><KeyRound className="text-emerald-500" size={18} /> Password</h4>
-        <p className="text-sm text-zinc-500 mt-1">Changing it signs you out on every device.</p>
+        <h3 className="flex items-center gap-2 font-medium text-ivory"><KeyRound size={18} aria-hidden="true" className="text-gold" /> Password</h3>
+        <p className="mt-1 text-sm text-ivory-2">Changing it signs you out on every device.</p>
       </div>
-      {FIELDS.map((field) => (
-        <input
-          key={field.id}
-          type="password"
-          aria-label={field.label}
-          placeholder={field.label}
-          autoComplete={field.autoComplete}
-          value={form[field.id]}
-          onChange={(e) => setForm({ ...form, [field.id]: e.target.value })}
-          className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-emerald-500"
-        />
-      ))}
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      <button type="submit" disabled={saving || !form.password || !form.newPassword} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-5 py-3 rounded-xl font-bold text-sm">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {FIELDS.map((field) => (
+          <input
+            key={field.id}
+            type="password"
+            aria-label={field.label}
+            placeholder={field.label}
+            autoComplete={field.autoComplete}
+            value={form[field.id]}
+            onChange={(e) => setForm({ ...form, [field.id]: e.target.value })}
+            className={`field ${field.id === 'code' ? 'sm:col-span-2' : ''}`}
+          />
+        ))}
+      </div>
+      {error && <p role="alert" className="note note-error nudge">{error}</p>}
+      <button type="submit" disabled={saving || !form.password || !form.newPassword} className="btn btn-glass">
         {saving ? 'Changing...' : 'Change password'}
       </button>
     </form>

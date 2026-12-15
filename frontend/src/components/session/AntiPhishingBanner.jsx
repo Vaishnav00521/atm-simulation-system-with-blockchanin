@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/authContext';
 
 /**
  * The user's security phrase, shown here and on the sign-in screen before the password,
  * so that a copied website (which does not know it) can be told apart.
+ *
+ * Deliberately plain: a solid panel, never glass and never animated, so that it cannot be
+ * mistaken for decoration.
  */
 const AntiPhishingBanner = () => {
   const [visible, setVisible] = useState(true);
@@ -14,30 +16,22 @@ const AntiPhishingBanner = () => {
   if (!phrase) return null;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: 'auto' }}
-      className="mx-4 mb-3"
-    >
-      <div className="bg-emerald-500/5 border border-emerald-500/15 rounded-xl px-3 py-2 flex items-center gap-2 group">
-        <ShieldCheck size={12} className="text-emerald-500 shrink-0" />
-        <div className="flex-1 min-w-0">
-          <p className="text-[9px] text-zinc-600 uppercase tracking-widest font-bold">
-            Your Security Phrase
-          </p>
-          <p className="text-[11px] text-emerald-400 font-bold truncate flex items-center gap-1">
-            {visible ? phrase : '••••••••••'}
-          </p>
-        </div>
-        <button
-          onClick={() => setVisible((v) => !v)}
-          className="text-zinc-600 hover:text-emerald-400 transition-colors shrink-0"
-          title={visible ? 'Hide phrase' : 'Show phrase'}
-        >
-          {visible ? <EyeOff size={12} /> : <Eye size={12} />}
-        </button>
+    <div className="flex items-center gap-3 rounded-xl border border-ivory-3/40 bg-noir-2 px-3 py-2.5">
+      <ShieldCheck size={16} aria-hidden="true" className="shrink-0 text-jade" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-ivory-3">Your Security Phrase</p>
+        <p className="truncate text-base font-semibold text-ivory">{visible ? phrase : '••••••••••'}</p>
       </div>
-    </motion.div>
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        className="btn btn-ghost btn-icon btn-sm shrink-0"
+        aria-label={visible ? 'Hide phrase' : 'Show phrase'}
+        title={visible ? 'Hide phrase' : 'Show phrase'}
+      >
+        {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+      </button>
+    </div>
   );
 };
 

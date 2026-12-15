@@ -7,7 +7,21 @@
     "settings": "Ajustes",
     "signOut": "Cerrar sesión",
     "menu": "Menú",
-    "language": "Idioma"
+    "language": "Idioma",
+    "more": "Menú",
+    "openMenu": "Abrir menú",
+    "closeMenu": "Cerrar menú",
+    "collapse": "Contraer menú",
+    "expand": "Expandir menú",
+    "hideAmounts": "Ocultar importes",
+    "showAmounts": "Mostrar importes",
+    "live": "En directo",
+    "connecting": "Conectando",
+    "demoBank": "Banco de demostración",
+    "accountHolder": "Titular de la cuenta",
+    "skip": "Ir al contenido",
+    "home": "Inicio",
+    "schedulesShort": "Programados"
   },
   "assistant": {
     "privacy": "Las preguntas que Lisa no puede responder sola pueden enviarse, junto con sus saldos, a Google Gemini. No escriba contraseñas ni datos personales.",
@@ -21,7 +35,8 @@
     "stopVoice": "Dejar de escuchar",
     "thinking": "Pensando…",
     "askBalance": "saldo",
-    "askHistory": "transacciones"
+    "askHistory": "transacciones",
+    "readOnly": "Solo lectura: Lisa no puede mover dinero."
   },
   "businessApp": {
     "title": "Para empresas: cobre a tiempo",

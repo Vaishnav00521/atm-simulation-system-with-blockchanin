@@ -1,8 +1,29 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { ShieldCheck } from 'lucide-react';
 import api from '../../api/axiosClient';
 import { useAuth } from '../../context/authContext';
+import { useMotionAllowed } from '../../design/motion';
+import { useFocusTrap } from '../../design/useFocusTrap';
+
+const EASE = [0.22, 1, 0.36, 1];
+
+/** A gold padlock that draws itself. */
+const DrawnLock = () => {
+  const allowed = useMotionAllowed();
+  const draw = (delay) => ({
+    initial: allowed ? { pathLength: 0, opacity: 0 } : false,
+    animate: { pathLength: 1, opacity: 1 },
+    transition: { duration: 0.7, delay: allowed ? delay : 0, ease: EASE },
+  });
+  return (
+    <svg width="72" height="72" viewBox="0 0 72 72" fill="none" stroke="var(--gold)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mb-6 drop-shadow-[0_0_20px_rgba(216,183,110,0.5)]">
+      <motion.path d="M22 32 V24 a14 14 0 0 1 28 0 V32" {...draw(0)} />
+      <motion.rect x="14" y="32" width="44" height="30" rx="7" {...draw(0.25)} />
+      <motion.path d="M36 44 v7" {...draw(0.6)} />
+    </svg>
+  );
+};
 
 /** Covers the screen until the server has confirmed it is still the same person. */
 const LockScreen = ({ onUnlock }) => {
@@ -11,6 +32,8 @@ const LockScreen = ({ onUnlock }) => {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const panel = useRef(null);
+  useFocusTrap(panel);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -27,50 +50,55 @@ const LockScreen = ({ onUnlock }) => {
     }
   };
 
-  return (
+  return createPortal(
     <motion.div
-      initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-      animate={{ opacity: 1, backdropFilter: 'blur(24px)' }}
-      exit={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-      className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black/60 p-4"
+      ref={panel}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.16 } }}
+      className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-noir/70 p-4 backdrop-blur-2xl"
       role="dialog"
       aria-modal="true"
       aria-labelledby="lock-title"
     >
-      <ShieldCheck size={64} className="text-emerald-500 mb-6" />
-      <h2 id="lock-title" className="text-3xl font-black text-white tracking-tight mb-2">Privacy Shield Active</h2>
-      <p className="text-zinc-400 mb-6 max-w-md text-center">
-        The screen was locked because it was left idle or the window lost focus.
-        Enter your {useCode ? 'authenticator code' : 'password'} to continue.
-      </p>
+      <div className="ambient opacity-60" aria-hidden="true" />
+      <div className="relative flex w-full max-w-sm flex-col items-center">
+        <DrawnLock />
+        <h2 id="lock-title" className="mb-2 text-center font-display text-3xl text-ivory">Privacy Shield Active</h2>
+        <p className="mb-6 max-w-md text-center text-sm leading-relaxed text-ivory-2">
+          The screen was locked because it was left idle or the window lost focus.
+          Enter your {useCode ? 'authenticator code' : 'password'} to continue.
+        </p>
 
-      <form onSubmit={submit} className="w-full max-w-xs space-y-3">
-        {error && <p role="alert" className="text-red-500 text-sm font-bold text-center">{error}</p>}
-        <input
-          key={useCode ? 'code' : 'password'}
-          type="password"
-          inputMode={useCode ? 'numeric' : undefined}
-          autoComplete={useCode ? 'one-time-code' : 'current-password'}
-          aria-label={useCode ? 'Authenticator code' : 'Password'}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          autoFocus
-          required
-          className="w-full bg-black border border-zinc-700 rounded-xl px-4 py-3 text-white text-center focus:outline-none focus:border-emerald-500"
-        />
-        <button type="submit" disabled={busy || !value} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold py-3 rounded-xl">
-          {busy ? 'Checking...' : 'Unlock'}
-        </button>
-        {user?.totpEnabled && (
-          <button type="button" onClick={() => { setUseCode(!useCode); setValue(''); setError(''); }} className="w-full text-sm text-zinc-400 hover:text-white">
-            Use {useCode ? 'password' : 'authenticator code'} instead
+        <form onSubmit={submit} className="glass glass-edge w-full space-y-3 rounded-dialog p-5">
+          {error && <p role="alert" className="note note-error text-center">{error}</p>}
+          <input
+            key={useCode ? 'code' : 'password'}
+            type="password"
+            inputMode={useCode ? 'numeric' : undefined}
+            autoComplete={useCode ? 'one-time-code' : 'current-password'}
+            aria-label={useCode ? 'Authenticator code' : 'Password'}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            autoFocus
+            required
+            className="field text-center"
+          />
+          <button type="submit" disabled={busy || !value} className="btn btn-gold w-full">
+            {busy ? 'Checking...' : 'Unlock'}
           </button>
-        )}
-        <button type="button" onClick={logout} className="w-full text-sm text-red-400 hover:text-red-300">
-          Sign out
-        </button>
-      </form>
-    </motion.div>
+          {user?.totpEnabled && (
+            <button type="button" onClick={() => { setUseCode(!useCode); setValue(''); setError(''); }} className="btn btn-ghost w-full">
+              Use {useCode ? 'password' : 'authenticator code'} instead
+            </button>
+          )}
+          <button type="button" onClick={logout} className="btn btn-ghost w-full text-garnet hover:text-garnet">
+            Sign out
+          </button>
+        </form>
+      </div>
+    </motion.div>,
+    document.body,
   );
 };
 

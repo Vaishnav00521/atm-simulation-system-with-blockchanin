@@ -2,8 +2,11 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { languageFor, LANGUAGES } from '../../i18n/languages';
 
-/** Language of the navigation and of the assistant. */
-const LanguageSelector = () => {
+/**
+ * Language of the navigation and of the assistant. `compact` is the row in the top bar;
+ * otherwise it is a labelled group, as in the phone menu.
+ */
+const LanguageSelector = ({ compact = false }) => {
   const { t, i18n } = useTranslation();
   const current = languageFor(i18n.language).code;
 
@@ -12,24 +15,33 @@ const LanguageSelector = () => {
     localStorage.setItem('preferred_language', code);
   };
 
-  return (
-    <div className="px-4 pb-3">
-      <p className="text-[9px] text-zinc-500 uppercase tracking-widest font-bold mb-2">{t('nav.language')}</p>
-      <div className="grid grid-cols-6 gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1">
-        {LANGUAGES.map((language) => (
+  const buttons = (
+    <div role="group" aria-label={t('nav.language')} className="flex rounded-full border border-line bg-white/[0.03] p-0.5">
+      {LANGUAGES.map((language) => {
+        const chosen = current === language.code;
+        return (
           <button
             key={language.code}
             type="button"
             title={language.name}
-            aria-label={language.name}
-            aria-pressed={current === language.code}
+            aria-pressed={chosen}
             onClick={() => switchLanguage(language.code)}
-            className={`py-1.5 rounded-lg text-[10px] font-black ${current === language.code ? 'bg-emerald-600 text-white' : 'text-zinc-500 hover:text-zinc-200'}`}
+            className={`min-h-[32px] flex-1 rounded-full px-2.5 text-[11px] font-semibold tracking-wide transition-colors duration-quick ${chosen ? 'bg-gold text-gold-ink shadow-[0_0_12px_rgba(216,183,110,0.35)]' : 'text-ivory-3 hover:text-ivory'}`}
           >
-            {language.label}
+            {/* The code is what shows; the language's own name is read out after it. That name is
+                drawn with the system's fonts, so no page downloads a script's font just for it */}
+            {language.label}<span lang={language.code} className="sr-only" style={{ fontFamily: 'system-ui, sans-serif' }}> {language.name}</span>
           </button>
-        ))}
-      </div>
+        );
+      })}
+    </div>
+  );
+
+  if (compact) return buttons;
+  return (
+    <div>
+      <p className="eyebrow mb-2">{t('nav.language')}</p>
+      {buttons}
     </div>
   );
 };

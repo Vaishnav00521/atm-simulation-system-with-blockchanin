@@ -1,25 +1,30 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { ArrowDownRight, ArrowUpRight, Send, ShieldAlert } from 'lucide-react';
 import api from '../../api/axiosClient';
 import { refreshMoney, useBalances, useConfig, usePaymentPost } from '../../api/queries';
 import { download } from '../../api/download';
 import { errorMessage } from '../../api/errors';
-import { formatAmount } from '../../lib/format';
+import { currencySymbol, formatAmount } from '../../lib/format';
 import { useGlobal } from '../../context/preferences';
 import { useApproval } from '../../hooks/useApproval';
+import { spring } from '../../design/motion';
+import Amount from '../ui/Amount';
+import Card from '../ui/Card';
 import DispensingStateMachine from './DispensingStateMachine';
 
 const ACTIONS = {
-  deposit: { label: 'Deposit', icon: ArrowDownRight },
-  withdraw: { label: 'Withdraw', icon: ArrowUpRight },
-  transfer: { label: 'Transfer', icon: Send },
+  deposit: { label: 'Deposit', icon: ArrowDownRight, note: 'Add play money' },
+  withdraw: { label: 'Withdraw', icon: ArrowUpRight, note: 'Take cash out' },
+  transfer: { label: 'Transfer', icon: Send, note: 'To another user' },
 };
 
-const INPUT = 'bg-black border border-zinc-800 text-white px-4 py-3 rounded-xl focus:outline-none focus:border-emerald-500 w-full font-mono';
-
-/** Deposits, withdrawals and transfers on the bank's ledger. */
+/**
+ * Deposits, withdrawals and transfers on the bank's ledger. The steps are always the same:
+ * amount, recipient (for a transfer), then the approval dialog shows the terms to approve.
+ */
 const TransactionPanel = () => {
   const [action, setAction] = useState('withdraw');
   const [amount, setAmount] = useState('');
@@ -79,53 +84,78 @@ const TransactionPanel = () => {
     refreshMoney();
   };
 
-  return (
-    <section className="bg-zinc-950 border border-zinc-800 p-6 rounded-3xl shadow-xl">
-      <h3 className="font-bold text-white text-xl">Move money</h3>
-      <p className="text-sm text-zinc-500 mt-1 mb-5">
-        Recorded on the bank&apos;s ledger. Available:{' '}
-        <span className="font-mono text-zinc-300">
-          {balance === undefined ? '…' : privacyMode ? '••••' : formatAmount(balance, currency)}
-        </span>
-      </p>
+  const actions = Object.entries(ACTIONS).filter(([id]) => id !== 'deposit' || canDeposit);
 
-      <div className="flex bg-black p-1 rounded-xl border border-zinc-800 mb-4 max-w-md" role="tablist">
-        {Object.entries(ACTIONS).filter(([id]) => id !== 'deposit' || canDeposit).map(([id, { label, icon: Icon }]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={action === id}
-            onClick={() => { setAction(id); setProblem(''); }}
-            className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-bold ${action === id ? 'bg-emerald-600 text-white' : 'text-zinc-500 hover:text-white'}`}
-          >
-            <Icon size={16} /> {label}
-          </button>
-        ))}
+  return (
+    <Card as="section" className="p-6 sm:p-7" aria-label="Move money">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="font-display text-2xl text-ivory">Move money</h3>
+          <p className="mt-1 text-sm text-ivory-2">
+            Recorded on the bank&apos;s ledger. Available:{' '}
+            <Amount value={balance} currency={currency} hidden={privacyMode} placeholder="…" className="font-medium text-ivory" />
+          </p>
+        </div>
+      </div>
+
+      {/* The three actions, as tiles that lift */}
+      <div className="mt-5 grid gap-3" style={{ gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))` }} role="tablist" aria-label="Kind of payment">
+        {actions.map(([id, { label, icon: Icon, note }]) => {
+          const chosen = action === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={chosen}
+              onClick={() => { setAction(id); setProblem(''); }}
+              className={`group relative flex min-h-[88px] flex-col items-start justify-between rounded-card border p-3 text-left transition-[transform,border-color,background-color,box-shadow] duration-quick ease-out hover:-translate-y-0.5 sm:p-4 ${chosen ? 'border-gold/50 bg-gold/[0.07] shadow-glow-gold' : 'border-line bg-white/[0.02] hover:border-line-strong hover:bg-white/[0.04] hover:shadow-e2'}`}
+            >
+              {chosen && <motion.span layoutId="action-glow" transition={spring} aria-hidden="true" className="absolute inset-x-4 -bottom-px h-px bg-gradient-to-r from-transparent via-gold to-transparent" />}
+              <span className={`grid h-9 w-9 place-items-center rounded-full border ${chosen ? 'border-gold/50 bg-gold text-gold-ink' : 'border-line-strong text-ivory-2 group-hover:text-gold'}`}>
+                <Icon size={18} aria-hidden="true" />
+              </span>
+              <span className="mt-2">
+                <span className={`block text-sm font-semibold ${chosen ? 'text-ivory' : 'text-ivory-2'}`}>{label}</span>
+                <span className="hidden text-xs text-ivory-3 sm:block">{note}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {unprotected && action !== 'deposit' && (
-        <p className="mb-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-400 text-sm">
+        <p className="note note-warn mt-4">
           To withdraw or transfer, first{' '}
-          <Link to="/settings" className="font-bold underline">add a passkey or an authenticator app</Link>.
+          <Link to="/settings" className="font-semibold underline underline-offset-2">add a passkey or an authenticator app</Link>.
         </p>
       )}
 
       {problem && (
-        <p role="alert" className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-2 text-red-400 text-sm font-bold">
-          <ShieldAlert size={16} /> {problem}
+        <p role="alert" className="note note-error nudge mt-4 flex items-center gap-2 font-medium">
+          <ShieldAlert size={16} aria-hidden="true" /> {problem}
         </p>
       )}
 
-      <form onSubmit={submit} className="flex flex-col lg:flex-row gap-3" noValidate>
-        <input aria-label="Amount" type="number" inputMode="decimal" step="any" min="0" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${INPUT} lg:max-w-xs`} />
+      <form onSubmit={submit} className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-end" noValidate>
+        <div className="lg:max-w-xs lg:flex-1">
+          <span className="field-label" aria-hidden="true">Amount</span>
+          <div className="relative">
+            <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-display text-lg text-gold">{currencySymbol(currency)}</span>
+            <input aria-label="Amount" type="number" inputMode="decimal" step="any" min="0" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} className="field numerals pl-10 font-display text-lg" />
+          </div>
+        </div>
         {action === 'transfer' && (
-          <input aria-label="Recipient username" type="text" placeholder="Recipient username" value={recipient} onChange={(e) => setRecipient(e.target.value)} className={`${INPUT} lg:max-w-xs`} autoComplete="off" />
+          <div className="lg:max-w-xs lg:flex-1">
+            <span className="field-label" aria-hidden="true">To</span>
+            <input aria-label="Recipient username" type="text" placeholder="Recipient username" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="field" autoComplete="off" />
+          </div>
         )}
-        <button type="submit" disabled={operation?.status === 'pending'} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-8 py-3 rounded-xl font-bold">
+        <button type="submit" disabled={operation?.status === 'pending'} className="btn btn-gold btn-lg lg:min-w-[180px]">
           {ACTIONS[action].label} now
         </button>
       </form>
+      <p className="mt-3 text-xs text-ivory-3">Next, you approve exactly these terms with your passkey or authenticator app.</p>
 
       {dialog}
 
@@ -142,7 +172,7 @@ const TransactionPanel = () => {
           onReceipt={() => download(`/api/export/receipt/pdf/${operation.transaction.id}`, `receipt-${operation.transaction.reference}.pdf`)}
         />
       )}
-    </section>
+    </Card>
   );
 };
 

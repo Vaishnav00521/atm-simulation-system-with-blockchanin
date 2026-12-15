@@ -1,0 +1,81 @@
+/*
+ * Noir Aurum: the design tokens of Global ATM. Colours, type, shapes, depth and motion live
+ * here as CSS variables; tailwind.config.js maps its names onto them. See docs/DESIGN.md.
+ */
+
+/* Self-hosted fonts. Each file covers a script (unicode-range), so a browser downloads only the
+   scripts a page shows: Latin for everyone, Devanagari or Gujarati only when those are on screen.
+   Chinese uses the system's fonts. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/fraunces/wght.css';
+@import '@fontsource-variable/noto-sans-devanagari/wght.css';
+@import '@fontsource-variable/noto-serif-devanagari/wght.css';
+@import '@fontsource-variable/noto-sans-gujarati/wght.css';
+
+/* The rupee sign. Inter and Fraunces keep it in their large "latin-ext" files (85 and 34 KB),
+   which every page would then download; this 14 KB Noto file has it too. It is first in both
+   stacks, for that one character only. */
+@font-face {
+  font-family: 'Rupee';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+20B9;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, darkest first */
+  --bg: #08080b;
+  --surface-1: #111116;
+  --surface-2: #18181f;
+  --surface-3: #20202a;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  /* Text: every pair below passes WCAG AA on --bg and --surface-2 */
+  --text: #f3eee3;
+  --text-2: #a8a296;
+  --text-3: #8c8679;
+
+  /* Gold, the one accent */
+  --gold: #d8b76e;
+  --gold-deep: #b48d3e;
+  --gold-light: #f2e1b0;
+  --gold-ink: #14110a;
+
+  /* Meaning */
+  --jade: #43b98f;
+  --garnet: #f0646a;
+  --amber: #f0ae45;
+
+  /* Type */
+  --font-ui: 'Rupee', 'Inter Variable', 'Noto Sans Devanagari Variable', 'Noto Sans Gujarati Variable', system-ui,
+    -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Rupee', 'Fraunces Variable', 'Noto Serif Devanagari Variable', 'Noto Sans Gujarati Variable',
+    Georgia, 'Songti SC', serif;
+
+  /* Shapes */
+  --radius-input: 10px;
+  --radius-card: 16px;
+  --radius-dialog: 24px;
+
+  /* Depth: one light, from the top left */
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --e1: var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --e2: var(--highlight), 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
+  --e3: var(--highlight), 0 4px 8px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.45);
+  --e4: var(--highlight), 0 8px 16px rgba(0, 0, 0, 0.45), 0 30px 80px rgba(0, 0, 0, 0.55);
+  --glow-gold: 0 0 0 1px rgba(216, 183, 110, 0.35), 0 10px 30px rgba(216, 183, 110, 0.18);
+
+  /* Motion */
+  --instant: 90ms;
+  --quick: 160ms;
+  --base: 240ms;
+  --slow: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}

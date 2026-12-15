@@ -11,3 +11,8 @@ export const formatAmount = (amount, currency = 'INR') => {
 
 export const formatTime = (value) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+/** The currency's sign, such as ₹, for a field that takes an amount. */
+export const currencySymbol = (currency = 'INR') =>
+  new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency })
+    .formatToParts(0).find((part) => part.type === 'currency')?.value ?? currency;

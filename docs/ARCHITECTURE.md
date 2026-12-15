@@ -85,12 +85,17 @@ endpoints, logic, entities and data access together.
 | `api/` | axios client, token refresh, queries, error text, downloads |
 | `context/` | Who is signed in, display preferences |
 | `pages/` | One file per route |
-| `components/` | Panels and dialogs: `assistant`, `layout`, `payments`, `security`, `session` |
+| `components/` | Panels and dialogs: `assistant`, `layout`, `payments`, `security`, `session`; shared parts in `ui` |
+| `design/` | Colour, type and motion tokens; focus trap |
+| `scenes/` | The 3D scene on the sign-in page, its still poster, and the rule for which one shows |
 | `hooks/` | Approval, passkeys, idle timeout, privacy shield, live updates |
 | `i18n/` | Language setup and translations |
 | `lib/` | Formatting amounts and times |
 
-Server data is held by TanStack Query. The access token is held in memory only.
+Server data is held by TanStack Query. The access token is held in memory only. `three` is in its
+own chunk, fetched only when the sign-in page is allowed to draw in 3D; `npm run check:size
+--workspace=frontend` fails the build if the first download, the fonts or that chunk grow past
+their budgets. The look and the motion rules are in [DESIGN.md](DESIGN.md).
 
 ## How a request is handled
 

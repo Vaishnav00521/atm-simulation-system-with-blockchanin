@@ -1,23 +1,264 @@
+@import './design/tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
   body {
-    @apply bg-black text-zinc-300 antialiased selection:bg-emerald-500/30 selection:text-white;
     margin: 0;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+  ::selection { background: rgba(216, 183, 110, 0.32); color: #fff; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* Inputs draw their own ring */
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+  input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  select option { background: var(--surface-2); color: var(--text); }
 }
 
-.custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #27272a; 
-  border-radius: 10px;
-  transition: background 0.3s ease;
+@layer components {
+  /* Display type */
+  .font-display { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.01em; }
+  .numerals { font-variant-numeric: tabular-nums lining-nums; }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-3); }
+
+  /* Surfaces */
+  .surface { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--e2); }
+  .glass {
+    background: rgba(24, 24, 31, 0.62);
+    border: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: var(--e3);
+  }
+  /* An inner border that catches the light at the top */
+  .glass-edge { position: relative; }
+  .glass-edge::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(160deg, rgba(242, 225, 176, 0.28), rgba(255, 255, 255, 0.04) 40%, rgba(216, 183, 110, 0.12));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 44px; padding: 0.625rem 1.125rem; border-radius: 12px;
+    font-size: 0.875rem; font-weight: 600; line-height: 1.2; white-space: nowrap;
+    transition: transform var(--instant) var(--ease-out), background-color var(--quick), border-color var(--quick),
+      color var(--quick), box-shadow var(--quick), opacity var(--quick);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-gold {
+    color: var(--gold-ink);
+    background: linear-gradient(105deg, #b48d3e 0%, #d8b76e 35%, #f2e1b0 50%, #d8b76e 65%, #b48d3e 100%);
+    background-size: 250% 100%; background-position: 100% 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 24px rgba(216, 183, 110, 0.22);
+    animation: sheen 4.5s var(--ease-in-out) infinite;
+  }
+  .btn-gold:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 32px rgba(216, 183, 110, 0.36); }
+  .btn-ivory { color: var(--gold-ink); background: var(--text); box-shadow: inset 0 1px 0 #fff, 0 8px 22px rgba(0, 0, 0, 0.35); }
+  .btn-ivory:hover:not(:disabled) { background: #fff; }
+  .btn-glass { color: var(--text); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-strong); }
+  .btn-glass:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); border-color: rgba(216, 183, 110, 0.4); }
+  .btn-ghost { color: var(--text-2); background: transparent; }
+  .btn-ghost:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+  .btn-danger { color: var(--garnet); background: rgba(240, 100, 106, 0.08); border: 1px solid rgba(240, 100, 106, 0.28); }
+  .btn-danger:hover:not(:disabled) { background: rgba(240, 100, 106, 0.16); }
+  .btn-sm { min-height: 36px; padding: 0.4rem 0.8rem; font-size: 0.8125rem; border-radius: 10px; }
+  .btn-icon { min-width: 44px; padding: 0.5rem; }
+  .btn-lg { min-height: 52px; padding: 0.875rem 1.5rem; font-size: 0.9375rem; border-radius: 14px; }
+
+  /* Fields */
+  .field {
+    width: 100%; min-height: 48px; padding: 0.75rem 1rem;
+    background: rgba(8, 8, 11, 0.7); color: var(--text);
+    border: 1px solid var(--line-strong); border-radius: var(--radius-input);
+    font-size: 0.9375rem;
+    transition: border-color var(--quick), box-shadow var(--quick), background-color var(--quick);
+  }
+  /* On touch screens: under 16 px, iPhones zoom in whenever a field is focused */
+  @media (pointer: coarse) { .field { font-size: 1rem; } }
+  .field::placeholder { color: var(--text-3); opacity: 0.8; }
+  .field:hover { border-color: rgba(255, 255, 255, 0.22); }
+  .field:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(216, 183, 110, 0.18); background: rgba(8, 8, 11, 0.9); }
+  .field[readonly] { color: var(--text-2); }
+  .field-label { display: block; margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+  select.field {
+    appearance: none; padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23A8A296' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.875rem center;
+  }
+
+  /* Messages */
+  .note { border-radius: 12px; padding: 0.75rem 1rem; font-size: 0.875rem; border: 1px solid; }
+  .note-error { color: #ffb4b7; background: rgba(240, 100, 106, 0.08); border-color: rgba(240, 100, 106, 0.3); }
+  .note-warn { color: #ffd59a; background: rgba(240, 174, 69, 0.08); border-color: rgba(240, 174, 69, 0.3); }
+  .note-ok { color: #9be3c6; background: rgba(67, 185, 143, 0.08); border-color: rgba(67, 185, 143, 0.3); }
+
+  /* Tables */
+  .table { width: 100%; text-align: left; font-size: 0.875rem; border-collapse: separate; border-spacing: 0; }
+  .table th { padding: 0.875rem 1rem; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line); }
+  .table td { padding: 0.875rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.045); }
+  .table tbody tr { transition: background-color var(--quick); }
+  .table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+
+  /* On phones a row of these tables becomes a small block, so that no amount or button is off
+     the screen. Each cell is placed by name. */
+  @media (max-width: 639px) {
+    .stack-history, .stack-history tbody, .stack-failed, .stack-failed tbody,
+    .stack-schedules, .stack-schedules tbody { display: block; }
+    .stack-history thead, .stack-failed thead, .stack-schedules thead { display: none; }
+
+    .stack-history tr, .stack-failed tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+      column-gap: 0.75rem; row-gap: 0.25rem; padding: 0.75rem 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .stack-history tr > *, .stack-failed tr > * { padding: 0; border: 0; min-width: 0; }
+    .stack-history tr { grid-template-areas: 'day day' 'type amount' 'time state' 'party view'; }
+    .stack-history .c-day { grid-area: day; width: auto; }
+    .stack-history .c-time { grid-area: time; }
+    .stack-history .c-type { grid-area: type; }
+    .stack-history .c-amount { grid-area: amount; justify-self: end; }
+    .stack-history .c-party { grid-area: party; max-width: none; }
+    .stack-history .c-state { grid-area: state; justify-self: end; }
+    .stack-history .c-view { grid-area: view; justify-self: end; }
+
+    .stack-failed tr { grid-template-areas: 'type state' 'when when' 'request request' 'reason reason'; }
+    .stack-failed .c-type { grid-area: type; }
+    .stack-failed .c-state { grid-area: state; justify-self: end; }
+    .stack-failed .c-when { grid-area: when; }
+    .stack-failed .c-request { grid-area: request; }
+    .stack-failed .c-reason { grid-area: reason; }
+    .stack-failed td[data-label]::before { content: attr(data-label) ': '; color: var(--text-3); }
+
+    /* The timeline's line runs down the first column, through every block */
+    .stack-schedules tr {
+      display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; column-gap: 0.75rem; row-gap: 0.5rem;
+      padding: 0 1rem; align-items: start;
+      grid-template-areas: 'mark what amount' 'mark state state' 'mark next action';
+    }
+    .stack-schedules tr > td { padding: 0; min-width: 0; white-space: normal; }
+    .stack-schedules .c-mark { grid-area: mark; align-self: stretch; display: grid; place-items: center; }
+    .stack-schedules .c-what { grid-area: what; padding-top: 1rem; }
+    .stack-schedules .c-amount { grid-area: amount; padding-top: 1rem; white-space: nowrap; }
+    .stack-schedules .c-state { grid-area: state; }
+    .stack-schedules .c-next { grid-area: next; padding-bottom: 1rem; }
+    .stack-schedules .c-action { grid-area: action; align-self: end; padding-bottom: 1rem; }
+    .stack-schedules td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.75rem; color: var(--text-3); }
+  }
+
+  /* Scrollbars */
+  .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+  .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+  .custom-scrollbar::-webkit-scrollbar-thumb { background: #2a2a33; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--gold-deep); background-clip: padding-box; }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* The ambient background: a slow gold-and-jade mesh, grain and a vignette. Fixed, behind everything. */
+  .ambient { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: var(--bg); }
+  .ambient::before {
+    content: ''; position: absolute; inset: -20%;
+    background:
+      radial-gradient(40% 35% at 18% 12%, rgba(216, 183, 110, 0.13), transparent 70%),
+      radial-gradient(35% 30% at 85% 20%, rgba(67, 185, 143, 0.07), transparent 70%),
+      radial-gradient(45% 40% at 70% 90%, rgba(180, 141, 62, 0.09), transparent 70%),
+      radial-gradient(30% 30% at 10% 85%, rgba(67, 185, 143, 0.05), transparent 70%);
+    animation: drift 20s var(--ease-in-out) infinite alternate;
+  }
+  .ambient::after {
+    content: ''; position: absolute; inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55) 100%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* The bank card: obsidian with a foil sheen */
+  .obsidian {
+    background: linear-gradient(135deg, #1d1d25 0%, #0b0b0f 55%, #17171e 100%);
+    border: 1px solid rgba(216, 183, 110, 0.45);
+    box-shadow: var(--e4), inset 0 1px 0 rgba(242, 225, 176, 0.18);
+    position: relative; overflow: hidden; isolation: isolate;
+  }
+  .obsidian::after {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(115deg, transparent 30%, rgba(242, 225, 176, 0.10) 45%, rgba(216, 183, 110, 0.04) 52%, transparent 65%);
+    background-size: 250% 100%;
+    animation: foil 9s var(--ease-in-out) infinite;
+  }
+  .gold-text {
+    background: linear-gradient(100deg, #b48d3e, #f2e1b0 45%, #d8b76e 70%, #b48d3e);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* Loading placeholder with a gold sheen */
+  .skeleton {
+    border-radius: 10px;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, rgba(216, 183, 110, 0.12) 50%, rgba(255, 255, 255, 0.04) 70%);
+    background-size: 300% 100%;
+    animation: sweep 1.6s linear infinite;
+  }
+
+  /* A row or card that has just changed, from a live update */
+  .row-new { animation: row-in 900ms var(--ease-out) both; }
+  .glow-sweep {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(90deg, transparent, rgba(242, 225, 176, 0.22), transparent);
+    background-size: 200% 100%;
+    animation: glow 900ms var(--ease-out) 1 both;
+  }
+
+  /* An error nudge on a field */
+  .nudge { animation: nudge 300ms var(--ease-out); }
 }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #10b981; }
-.hide-scrollbar::-webkit-scrollbar { display: none; }
-.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes sheen { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0% 0; } }
+@keyframes foil { 0%, 100% { background-position: 120% 0; } 50% { background-position: -20% 0; } }
+@keyframes drift { from { transform: translate3d(-2%, -1%, 0) rotate(0deg); } to { transform: translate3d(2%, 2%, 0) rotate(4deg); } }
+@keyframes sweep { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+@keyframes glow { 0% { opacity: 0; background-position: 100% 0; } 30% { opacity: 1; } 100% { opacity: 0; background-position: -100% 0; } }
+@keyframes row-in { 0% { background-color: rgba(216, 183, 110, 0.2); opacity: 0; } 25% { opacity: 1; } 100% { background-color: transparent; } }
+@keyframes row-hold { 0% { background-color: rgba(216, 183, 110, 0.12); } 100% { background-color: transparent; } }
+@keyframes hold { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes nudge { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+/* A glow that swells and fades; the button itself keeps its size, so it never moves under a pointer */
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(216, 183, 110, 0.4), var(--e3); } 50% { box-shadow: 0 0 0 12px rgba(216, 183, 110, 0), 0 0 28px rgba(216, 183, 110, 0.35), var(--e3); } }
+@keyframes float { 0%, 100% { transform: translateY(0) rotateX(8deg) rotateY(-14deg); } 50% { transform: translateY(-10px) rotateX(10deg) rotateY(-10deg); } }
+@keyframes dust { from { transform: translate3d(0, 0, 0); opacity: 0; } 20% { opacity: 0.9; } to { transform: translate3d(var(--dx, 20px), -120px, 0); opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgba(67, 185, 143, 0.6); } 50% { box-shadow: 0 0 0 5px rgba(67, 185, 143, 0); } }
+
+/* Motion turned off: no loops, no movement; changes become short fades */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn-gold { background-position: 50% 0; }
+  .ambient::before, .obsidian::after { animation: none !important; }
+  .skeleton { animation: none !important; background: rgba(255, 255, 255, 0.06); }
+  /* A still highlight for two seconds instead of the sweep */
+  .row-new { animation: row-hold 2s step-end both !important; }
+  .glow-sweep { background: rgba(216, 183, 110, 0.1); box-shadow: inset 0 0 0 1px rgba(216, 183, 110, 0.6); animation: hold 2s step-end both !important; }
+}
+
+/* Printing: plain */
+@media print {
+  .ambient, nav, [data-print='hide'] { display: none !important; }
+  body { background: #fff; color: #000; }
+}

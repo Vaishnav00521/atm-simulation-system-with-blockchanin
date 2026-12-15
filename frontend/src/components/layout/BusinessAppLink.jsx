@@ -17,14 +17,14 @@ export default function BusinessAppLink() {
       target="_blank"
       rel="noopener noreferrer"
       data-testid="business-app-link"
-      className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-left transition-colors hover:border-emerald-500/40"
+      className="group flex items-start gap-3 rounded-card border border-line bg-white/[0.03] px-4 py-3 text-left transition-colors duration-quick hover:border-gold/40 hover:bg-gold/[0.04]"
     >
-      <Briefcase size={18} className="mt-0.5 shrink-0 text-emerald-500" />
+      <Briefcase size={18} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0 text-gold" />
       <span className="min-w-0">
-        <span className="flex items-center gap-1.5 text-sm font-bold text-white">
-          {t('businessApp.title')} <ExternalLink size={12} className="shrink-0 text-zinc-500" />
+        <span className="flex items-center gap-1.5 text-sm font-medium text-ivory">
+          {t('businessApp.title')} <ExternalLink size={12} aria-hidden="true" className="shrink-0 text-ivory-3 transition-transform duration-quick group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
         </span>
-        <span className="mt-0.5 block text-xs text-zinc-400">{t('businessApp.note')}</span>
+        <span className="mt-0.5 block text-xs text-ivory-3">{t('businessApp.note')}</span>
       </span>
     </a>
   );

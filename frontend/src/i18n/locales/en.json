@@ -7,7 +7,21 @@
     "settings": "Settings",
     "signOut": "Sign out",
     "menu": "Main Menu",
-    "language": "Language"
+    "language": "Language",
+    "more": "Menu",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu",
+    "hideAmounts": "Hide amounts",
+    "showAmounts": "Show amounts",
+    "live": "Live",
+    "connecting": "Connecting",
+    "demoBank": "Demo bank",
+    "accountHolder": "Account holder",
+    "skip": "Skip to content",
+    "home": "Home",
+    "schedulesShort": "Schedules"
   },
   "assistant": {
     "privacy": "Questions Lisa cannot answer herself may be sent, with your balances, to Google Gemini. Do not type passwords or personal details.",
@@ -21,7 +35,8 @@
     "stopVoice": "Stop listening",
     "thinking": "Thinking…",
     "askBalance": "My balance",
-    "askHistory": "My transactions"
+    "askHistory": "My transactions",
+    "readOnly": "Read-only: Lisa cannot move money."
   },
   "businessApp": {
     "title": "For businesses: get paid on time",
