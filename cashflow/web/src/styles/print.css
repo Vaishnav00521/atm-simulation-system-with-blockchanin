@@ -1,0 +1,16 @@
+/* Printing stays plain: no bars, shadows, textures or motion. The case file prints as a document. */
+@media print {
+  .topbar, .mainnav, .no-print, .fab, .skip-link, .site-footer { display: none !important; }
+  html { background: #fff; font-size: 12px; }
+  body { background: #fff !important; }
+  main.page { max-width: none; padding: 0; }
+  .card, .casefile, .paper, .sheet {
+    border: none !important; padding: 0 !important; box-shadow: none !important; background: #fff !important;
+  }
+  .sheet::before { display: none; }
+  .casefile h2 { border-bottom-color: #999; }
+  th, td { border: 1px solid #bbb; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1 !important; transform: none !important; }
+  .page-enter { filter: none !important; }
+}
