@@ -147,6 +147,15 @@ Decide now who does each step, and keep their phone numbers somewhere other than
 
 Changing a database password also needs `alter role ... password ...` inside the database.
 
+## Not on Vercel
+
+This app is a Java server with a database, so it runs from Docker as described above. It is not
+built by Vercel. The repository root has a `vercel.json` whose `ignoreCommand` skips every Vercel
+build, because the same GitHub repository is also connected to a Vercel project for the demo bank
+(a different app), and that project would otherwise try to build this branch with the demo bank's
+build command and fail. If you ever want Vercel to build only the web part, set the project's root
+directory to `web` and remove that file.
+
 ## 8. After it is live
 
 - Once a month, take the security fixes of the base images:
