@@ -1,5 +1,6 @@
 package com.global.atm_blockchain.realtime;
 
+import com.global.atm_blockchain.notice.Notices;
 import com.global.atm_blockchain.payment.LedgerChanged;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
@@ -23,5 +24,12 @@ public class LiveUpdates {
     public void ledgerChanged(LedgerChanged change) {
         messaging.convertAndSendToUser(change.username(), WebSocketConfig.USER_EVENTS,
                 Map.of("type", change.type(), "status", change.status()));
+    }
+
+    /** Also when there is no commit to wait for, as when the scheduler writes a notice. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void noticeAdded(Notices.Added added) {
+        messaging.convertAndSendToUser(added.username(), WebSocketConfig.USER_EVENTS,
+                Map.of("type", "NOTICE", "status", "NEW"));
     }
 }

@@ -16,7 +16,39 @@ const ANSWERS = {
   'POST /api/auth/refresh': { token: 'visual-test', username: 'demo', antiPhishingPhrase: 'blue heron', totpEnabled: true },
   'GET /api/config': { currency: 'INR', demoDeposits: true },
   'GET /api/dashboard/metrics': { balance: '98450.00', currency: 'INR' },
-  'GET /api/limits': { dailyLimit: 50000, dailyUsed: 12500, weeklyLimit: 200000, weeklyUsed: 48000, currency: 'INR' },
+  // A person's own lower daily limit, so that the screens show it beside the bank's
+  'GET /api/limits': {
+    dailyLimit: 20000, dailyUsed: 12500, weeklyLimit: 200000, weeklyUsed: 48000, currency: 'INR',
+    bankDaily: 50000, bankWeekly: 200000, ownDaily: 20000, ownWeekly: null,
+    pendingDaily: null, pendingWeekly: null, pendingAt: null,
+  },
+  'GET /api/account/controls': { frozen: false, frozenAt: null },
+  'GET /api/notices': {
+    notices: [
+      { id: 3, kind: 'UPCOMING_RUN', detail: 'TRANSFER of 1500.00 INR to meera runs at 2026-12-15 12:00. You can skip this time.', scheduleId: 1, createdAt: at(120), readAt: null },
+      { id: 2, kind: 'RUN_FAILED', detail: 'WITHDRAW of 250.00 INR due 2026-12-08 12:00 was not made: Daily INR limit exceeded.', scheduleId: 2, createdAt: at(60 * 24 * 6), readAt: null },
+      { id: 1, kind: 'RUN_SKIPPED', detail: 'TRANSFER of 1500.00 INR to meera due 2026-12-01 12:00 was skipped, as you asked.', scheduleId: 1, createdAt: at(60 * 24 * 13), readAt: at(60 * 24 * 13) },
+    ],
+    unseen: 2,
+  },
+  'GET /api/insights/monthly': {
+    month: '2026-12', currency: 'INR', moneyIn: '1700.00', moneyOut: '3250.00', net: '-1550.00',
+    byType: [
+      { type: 'WITHDRAW', direction: 'OUT', count: 1, total: '2500.00' },
+      { type: 'TRANSFER', direction: 'OUT', count: 1, total: '750.00' },
+      { type: 'TRANSFER', direction: 'IN', count: 1, total: '1200.00' },
+      { type: 'DEPOSIT', direction: 'IN', count: 1, total: '500.00' },
+    ],
+    topCounterparties: [
+      { username: 'meera', sent: '0.00', received: '1200.00', count: 1 },
+      { username: 'kabir', sent: '750.00', received: '0.00', count: 1 },
+    ],
+    previous: { month: '2026-11', moneyIn: '2100.00', moneyOut: '1800.00' },
+    inChange: '-400.00', outChange: '1450.00',
+  },
+  'GET /api/schedules/suggestions': [
+    { recipient: 'meera', amount: 1500, dayOfMonth: 5, months: 3, cronExpression: '0 0 9 5 * *' },
+  ],
   'GET /api/transactions': { items: transactions, totalElements: transactions.length, totalPages: 1 },
   'GET /api/transactions/failed': { items: [], totalElements: 0, totalPages: 0 },
   'GET /api/alerts': {
@@ -28,8 +60,8 @@ const ANSWERS = {
   },
   'GET /api/approvals/methods': { passkey: true, totp: true },
   'GET /api/schedules': [
-    { id: 1, type: 'TRANSFER', amount: '1500.00', currency: 'INR', targetAddress: 'meera', cronExpression: '0 0 12 1 * *', active: true, nextExecutionTime: '2027-01-01T12:00:00' },
-    { id: 2, type: 'WITHDRAW', amount: '250.00', currency: 'INR', targetAddress: null, cronExpression: '0 0 12 * * MON', active: false, nextExecutionTime: null },
+    { id: 1, type: 'TRANSFER', amount: '1500.00', currency: 'INR', targetAddress: 'meera', cronExpression: '0 0 12 1 * *', active: true, nextExecutionTime: '2027-01-01T12:00:00', skipNext: false },
+    { id: 2, type: 'WITHDRAW', amount: '250.00', currency: 'INR', targetAddress: null, cronExpression: '0 0 12 * * MON', active: false, nextExecutionTime: null, skipNext: false },
   ],
   'GET /api/totp/status': { enabled: true, recoveryCodesLeft: 8 },
   'GET /api/auth/webauthn/credentials': [{ id: 1, label: 'Work laptop', createdAt: at(60 * 24 * 9) }],
@@ -44,12 +76,13 @@ const ANSWERS = {
   },
 };
 
-/** Answers the app's API calls from ANSWERS; anything else gets an empty success. */
-export const mockApi = async (page) => {
+/** Answers the app's API calls from ANSWERS, or from `overrides`; anything else gets an empty success. */
+export const mockApi = async (page, overrides = {}) => {
+  const answers = { ...ANSWERS, ...overrides };
   await page.route('**/api/**', (route) => {
     const request = route.request();
     const key = `${request.method()} ${new URL(request.url()).pathname}`;
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ANSWERS[key] ?? {}) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answers[key] ?? {}) });
   });
   // No live updates in screenshots: the socket is refused, so the dot says "Connecting"
   await page.route('**/ws', (route) => route.abort());

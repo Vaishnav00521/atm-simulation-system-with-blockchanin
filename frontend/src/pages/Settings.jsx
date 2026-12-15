@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Circle, Globe, LogOut, Save, Shield, ShieldCheck, User,
+  AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Circle, Gauge, Globe, LogOut, Save, Shield, ShieldCheck, User,
 } from 'lucide-react';
 import api from '../api/axiosClient';
+import { useControls } from '../api/queries';
 import { updateSession } from '../api/session';
 import { useAuth } from '../context/authContext';
 import { useGlobal } from '../context/preferences';
@@ -13,12 +14,15 @@ import TwoFactorPanel from '../components/security/TwoFactorPanel';
 import PasskeyPanel from '../components/security/PasskeyPanel';
 import PasswordPanel from '../components/security/PasswordPanel';
 import SessionPanel from '../components/security/SessionPanel';
+import { FreezePanel } from '../components/security/FreezePanel';
+import LimitsPanel from '../components/security/LimitsPanel';
 import LanguageSelector from '../components/layout/LanguageSelector';
 import Card from '../components/ui/Card';
 
-const TABS = [
+const ALL_TABS = [
   { id: 'profile', icon: User, label: 'Profile Details' },
   { id: 'security', icon: Shield, label: 'Security & MFA' },
+  { id: 'limits', icon: Gauge, label: 'Your limits' },
   { id: 'sessions', icon: LogOut, label: 'Sessions' },
   { id: 'language', icon: Globe, label: 'Language' },
 ];
@@ -81,7 +85,9 @@ const Checklist = ({ phrase }) => {
 const Settings = () => {
   const { user } = useAuth();
   const { privacyMode } = useGlobal();
+  const controls = useControls();
   const allowed = useMotionAllowed();
+  const TABS = ALL_TABS.filter((tab) => tab.id !== 'limits' || controls.ownLimits);
   const username = user?.username ?? '';
   // On a phone, the sections are a list that opens each one
   const [activeTab, setActiveTab] = useState(() => (wide() ? 'profile' : null));
@@ -169,6 +175,7 @@ const Settings = () => {
                 <div className="space-y-4">
                   <h2 className="border-b border-line pb-4 font-display text-2xl text-ivory">Security</h2>
                   <Checklist phrase={user?.antiPhishingPhrase} />
+                  <FreezePanel />
 
                   <div id="security-phrase" tabIndex={-1} className="scroll-mt-6 space-y-4 rounded-card border border-line bg-noir/60 p-5 outline-none">
                     <div>
@@ -195,6 +202,8 @@ const Settings = () => {
                   <PasskeyPanel />
                 </div>
               )}
+
+              {activeTab === 'limits' && <LimitsPanel />}
 
               {activeTab === 'sessions' && (
                 <div className="space-y-4">

@@ -24,10 +24,10 @@
     "schedulesShort": "Programados"
   },
   "assistant": {
-    "privacy": "Las preguntas que Lisa no puede responder sola pueden enviarse, junto con sus saldos, a Google Gemini. No escriba contraseñas ni datos personales.",
+    "privacy": "Las preguntas que Lisa no puede responder sola pueden enviarse a Google Gemini, junto con su saldo, sus límites, los totales del mes, los nombres de las personas a las que envió dinero y los motivos de los rechazos recientes. No escriba contraseñas ni datos personales.",
     "open": "Preguntar a Lisa",
     "role": "Asistente bancaria",
-    "welcome": "Hola, soy Lisa. Pregunte por su saldo o sus transacciones. Solo puedo consultar: para mover dinero, use «Move money» en el panel.",
+    "welcome": "Hola, soy Lisa. Pregunte por su saldo, sus transacciones, sus límites o este mes. Solo puedo consultar: para mover dinero, use «Move money» en el panel.",
     "placeholder": "Escriba un mensaje…",
     "send": "Enviar",
     "close": "Cerrar",
@@ -36,7 +36,9 @@
     "thinking": "Pensando…",
     "askBalance": "saldo",
     "askHistory": "transacciones",
-    "readOnly": "Solo lectura: Lisa no puede mover dinero."
+    "readOnly": "Solo lectura: Lisa no puede mover dinero.",
+    "askLimit": "mi límite",
+    "askMonth": "este mes"
   },
   "businessApp": {
     "title": "Para empresas: cobre a tiempo",

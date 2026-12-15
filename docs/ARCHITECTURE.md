@@ -63,10 +63,12 @@ endpoints, logic, entities and data access together.
 
 | Package | Responsibility |
 | --- | --- |
-| `account` | Users, accounts, money rules, registration, limits and dashboard figures |
+| `account` | Users, accounts, money rules, registration, limits, freezing payments, your own limits and dashboard figures |
 | `auth` | Sessions, tokens, passkeys, TOTP, approvals, rate limits, known devices |
 | `payment` | `PaymentService`, **the only code that changes balances**, and transaction history |
-| `schedule` | Scheduled payments |
+| `schedule` | Scheduled payments, the notice before a run, skipping a run, offers to make repeats a schedule |
+| `notice` | Notices about what the account will do or did |
+| `insights` | The monthly summary |
 | `ledger` | Writing the hash chain, verifying it, checkpoints, setup checks |
 | `fraud` | Alerts |
 | `audit` | Audit log |

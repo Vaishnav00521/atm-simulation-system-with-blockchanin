@@ -24,10 +24,10 @@
     "schedulesShort": "Schedules"
   },
   "assistant": {
-    "privacy": "Questions Lisa cannot answer herself may be sent, with your balances, to Google Gemini. Do not type passwords or personal details.",
+    "privacy": "Questions Lisa cannot answer herself may be sent to Google Gemini, with your balance, limits, this month's totals, the names of people you sent money to and the reasons for recent refusals. Do not type passwords or personal details.",
     "open": "Ask Lisa",
     "role": "Banking assistant",
-    "welcome": "Hello, I am Lisa. Ask about your balance or transactions. I can only read: to move money, use Move money on the Dashboard.",
+    "welcome": "Hello, I am Lisa. Ask about your balance, transactions, limits or this month. I can only read: to move money, use Move money on the Dashboard.",
     "placeholder": "Type a message…",
     "send": "Send",
     "close": "Close",
@@ -36,7 +36,9 @@
     "thinking": "Thinking…",
     "askBalance": "My balance",
     "askHistory": "My transactions",
-    "readOnly": "Read-only: Lisa cannot move money."
+    "readOnly": "Read-only: Lisa cannot move money.",
+    "askLimit": "My limit",
+    "askMonth": "This month"
   },
   "businessApp": {
     "title": "For businesses: get paid on time",

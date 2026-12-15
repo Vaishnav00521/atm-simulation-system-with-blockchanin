@@ -43,6 +43,7 @@ Errors are `application/problem+json`:
 | 404 | Not found, including another user's item |
 | 409 | Conflict: key reused for a different request, limit on items, account busy |
 | 422 | Not enough money |
+| 423 | Payments are frozen on the account (`PAYMENTS_FROZEN`) |
 | 429 | Too many requests, or a withdrawal limit (`VELOCITY_LIMIT_EXCEEDED`) |
 | 500 | Unexpected; quote the `requestId` |
 
@@ -51,7 +52,7 @@ Errors are `application/problem+json`:
 | Method and path | Access | Returns |
 | --- | --- | --- |
 | `GET /` | public | `{status, message, environment}` |
-| `GET /api/config` | public | `{currency, demoBalances, demoDeposits}` |
+| `GET /api/config` | public | `{currency, demoBalances, demoDeposits, controls: {freeze, ownLimits, notices, insights}}`; `false` means the feature is switched off |
 
 ## Sign-up and sign-in
 
@@ -173,7 +174,10 @@ curl -X POST http://localhost:8081/api/payments/transfer \
 | Method and path | Query | Returns |
 | --- | --- | --- |
 | `GET /api/dashboard/metrics` | | `{balance, currency}` |
-| `GET /api/limits` | | `{currency, dailyUsed, dailyLimit, weeklyUsed, weeklyLimit}` |
+| `GET /api/limits` | | `{currency, dailyUsed, dailyLimit, weeklyUsed, weeklyLimit, bankDaily, bankWeekly, ownDaily, ownWeekly, pendingDaily, pendingWeekly, pendingAt}`; `dailyLimit` and `weeklyLimit` are the lower of the bank's and your own |
+| `GET /api/notices` | `page`, `size` | `{notices: [{id, kind, detail, scheduleId, createdAt, readAt}], unseen}` |
+| `POST /api/notices/{id}/read` | | `{read: true}`; another person's notice is 404 |
+| `GET /api/insights/monthly` | `month` (`2026-12`, default this month) | `{month, currency, moneyIn, moneyOut, net, byType, topCounterparties, previous, inChange, outChange}`; 400 for a month that is not `YYYY-MM`, is before 2000 or is more than a month ahead |
 | `GET /api/transactions` | `page`, `size` (1–100, default 20), `type` | `{items, page, size, totalElements, totalPages}` |
 | `GET /api/transactions/failed` | `page`, `size` | Refused payments: `{id, type, status, request, reason, timestamp}` |
 | `GET /api/audit/events` | `page`, `size` (default 20, max 100), `action` (contains) | `{events, totalPages, totalEvents, currentPage}` |
@@ -187,9 +191,26 @@ curl -X POST http://localhost:8081/api/payments/transfer \
 | `GET /api/schedules` | | List |
 | `POST /api/schedules` | `{type, currency?, amount, targetAddress, cronExpression}` with `X-Approval` for money out | `{id, type, currency, amount, targetAddress, cronExpression, nextExecutionTime, active}` |
 | `DELETE /api/schedules/{id}` | | `{message}` |
+| `POST /api/schedules/{id}/skip-next` | | The schedule, with `skipNext: true`: the next run is skipped and the one after happens |
+| `GET /api/schedules/suggestions` | | Payments to the same person in three months in a row, as offers: `[{recipient, amount, dayOfMonth, months, cronExpression}]`. Nothing is created; the person makes it a schedule, with an approval, as usual |
 
 `cronExpression` is Spring's six fields (`second minute hour day month weekday`), in the server's
 time zone. `targetAddress` is the recipient's username. Up to 20 active orders.
+
+## Freezing and your own limits
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `GET /api/account/controls` | | `{frozen, frozenAt}` |
+| `POST /api/account/freeze` | | `{frozen, frozenAt}`; no approval, so that it is quick |
+| `POST /api/account/unfreeze` | `X-Approval` for a security change | `{frozen, frozenAt}` |
+| `PUT /api/limits/own` | `{daily?, weekly?}`, `X-Approval` when either goes up | The same as `GET /api/limits` |
+
+A frozen account refuses withdrawals, transfers and scheduled payments with 423 before anything is
+checked or moved; money sent to it still arrives. A lower limit applies at once. A higher one needs
+a security approval and waits 24 hours (`pendingAt`); a notice says so. The limit that counts is
+the lower of the bank's and your own. These endpoints are 404 while their switch is off
+(`freeze`, `ownLimits`), except unfreezing, which is always possible.
 
 ## Downloads
 

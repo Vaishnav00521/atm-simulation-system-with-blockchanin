@@ -20,6 +20,7 @@ production the API refuses to start if its account can change the ledger, transa
 | `V1__ledger_schema.sql` | Users, accounts, transactions, ledger, idempotency keys, audit log, sessions, passkeys, recovery codes, standing orders, fraud alerts, triggers, grants |
 | `V2__payment_approvals.sql` | `payment_approvals`, and `scheduled_transactions.approval_id` |
 | `V3__fraud_and_devices.sql` | `known_devices`, and narrower rights on `fraud_alerts` |
+| `V4__account_controls.sql` | `account_controls`, `notices`, and `scheduled_transactions.skip_next` and `notified_for` |
 
 **Never edit a migration that has been applied.** Add the next number. A new table needs its own
 `grant` to `${appUser}`, or the API cannot use it.
@@ -141,7 +142,19 @@ Only hashes of tokens are stored. `expires_at` is the end of the idle time.
 
 ### `scheduled_transactions`
 `id`, `user_id`, `type`, `currency`, `amount`, `target_address` (recipient's username),
-`cron_expression`, `next_execution_time`, `active`, `approval_id`.
+`cron_expression`, `next_execution_time`, `active`, `approval_id`, `skip_next` (the next run is
+skipped once), `notified_for` (the run a notice was already written for, so each run is announced once).
+
+### `account_controls`
+One row per user who has ever frozen or set a limit. `user_id` (key), `frozen_at` (set while
+frozen), `own_daily_limit`, `own_weekly_limit`, `pending_daily_limit`, `pending_weekly_limit`,
+`limit_raise_at` (when a waiting raise takes effect, 24 hours after it was asked for),
+`updated_at`. A freeze is read under the account's row lock, like a payment.
+
+### `notices`
+What the account will do or did, for the person: `id`, `user_id`, `kind` (`UPCOMING_RUN`,
+`RUN_SKIPPED`, `RUN_FAILED`, `SCHEDULE_OFF`, `LIMIT_CHANGED`), `detail`, `schedule_id`,
+`created_at`, `read_at`. Written by the application, never edited: only `read_at` can change.
 
 ### `known_devices`
 `id`, `user_id`, `device_hash`, `user_agent`, `first_seen_at`, `last_seen_at`.
@@ -162,6 +175,8 @@ Unique on `(user_id, device_hash)`.
 | `ledger_head` | yes | | yes | |
 | `payment_approvals` | yes | yes | `used_at`, `transaction_id` | yes |
 | `fraud_alerts` | yes | yes | `acknowledged_at` | |
+| `account_controls` | yes | yes | yes | |
+| `notices` | yes | yes | `read_at` | |
 | `refresh_tokens`, `passkeys`, `totp_recovery_codes`, `known_devices` | yes | yes | yes | yes |
 
 ## The ledger hash

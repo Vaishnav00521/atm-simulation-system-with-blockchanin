@@ -1,6 +1,9 @@
 # Enhancement plan: Global ATM and Dueflow
 
-**Status: plan only. No code has been changed.** It covers both web apps:
+**Status, 15 December 2026:** the redesign is committed. ATM items 3.1, 3.2, 3.4, 3.5, 3.6 and
+3.7 are built and tested on branch `frontend-redesign`, and Dueflow 4.1 to 4.3 on its `redesign`
+branch, none of it committed or pushed (see [what changed from the plan](#built-and-what-changed)).
+It covers both web apps:
 
 - **Global ATM**, the demo bank: `backend/` and `frontend/` in this repository.
 - **Dueflow**: the separate `cashflow-platform` folder.
@@ -38,6 +41,20 @@ These hold for every item below. An item that cannot meet them is changed or dro
 | New text in the ATM navigation and assistant exists in all six languages; in Dueflow, in English and Hindi | Both |
 | New settings go into `.env.example` and the setup document. Each feature has a switch, so it can be turned off without a release | Both |
 | An outside service, a new dependency or a new secret needs the owner's approval first ([decisions](#9-decisions-needed)) | Both |
+
+### Built, and what changed
+
+| Plan | Built as |
+| --- | --- |
+| Migration `V4` | Holds only freezing, own limits, notices and the two schedule columns. Widening the kinds of fraud alert (for 3.3 and 3.8) waits for `V5` |
+| 3.4 Notices | The notice text is English only; navigation, tab and badge text exist in all six languages |
+| 3.6 Repeats | An extra endpoint, `GET /api/schedules/suggestions`; a repeat is three months in a row, amounts within 10 %, days within 3 |
+| 3.7 Lisa | Limit and month questions are answered without the model in all six languages; the model is also given the figures listed in [INTEGRATIONS.md](INTEGRATIONS.md#google-gemini) |
+| 4.1 Payment record | A buyer's average is over the late ones ("18 days on average"); a second figure, the delay over all rated invoices with early counted as none, is what the forecast adds to a due date. No migration was needed: it is derived. Today's reminders are ordered by it: those who most often pay late first |
+| 4.2 Forecast | Weeks start today (week 1 is today and six days), not on a Monday. Money on invoices with no due date is shown separately, not forecast |
+| 4.3 Reminders in one pass | Web only, plus one server change: preparing the same reminder again the same day returns the one already prepared, so leaving halfway does not leave copies |
+| Dueflow switches | `FEATURE_PAYMENT_RECORD`, `FEATURE_FORECAST`, `FEATURE_REMINDER_PASS`; the dashboard tells the web app which are on |
+| Switches | `CONTROLS_FREEZE`, `CONTROLS_OWN_LIMITS`, `CONTROLS_NOTICES`, `CONTROLS_INSIGHTS`, `CONTROLS_LISA_EXPLAINS`. Off only stops what is new; a freeze or lower limit already set holds |
 
 ## 2. Roadmap at a glance
 

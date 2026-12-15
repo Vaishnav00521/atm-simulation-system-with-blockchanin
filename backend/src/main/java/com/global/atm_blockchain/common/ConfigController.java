@@ -2,6 +2,7 @@ package com.global.atm_blockchain.common;
 
 import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.config.properties.AppProperties;
+import com.global.atm_blockchain.config.properties.ControlsProperties;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -11,13 +12,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/config")
 public class ConfigController {
 
-    public record Config(String currency, boolean demoBalances, boolean demoDeposits) {}
+    /** The features that can be switched off, so that the web app shows only what works. */
+    public record Controls(boolean freeze, boolean ownLimits, boolean notices, boolean insights) {}
+
+    public record Config(String currency, boolean demoBalances, boolean demoDeposits, Controls controls) {}
 
     private final Config config;
 
-    public ConfigController(Money money, AppProperties properties) {
+    public ConfigController(Money money, AppProperties properties, ControlsProperties controls) {
         this.config = new Config(money.currency(),
-                properties.features().demoBalances(), properties.features().demoDeposits());
+                properties.features().demoBalances(), properties.features().demoDeposits(),
+                new Controls(controls.freeze(), controls.ownLimits(), controls.notices(), controls.insights()));
     }
 
     @GetMapping

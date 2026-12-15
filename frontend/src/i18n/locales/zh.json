@@ -24,10 +24,10 @@
     "schedulesShort": "定期"
   },
   "assistant": {
-    "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额一起发送给 Google Gemini。请勿输入密码或个人信息。",
+    "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额、限额、本月合计、您转账对象的用户名以及近期被拒付款的原因一起发送给 Google Gemini。请勿输入密码或个人信息。",
     "open": "咨询 Lisa",
     "role": "银行助手",
-    "welcome": "您好，我是 Lisa。您可以询问余额或交易记录。我只能查询：如需转动资金，请使用控制面板中的“Move money”。",
+    "welcome": "您好，我是 Lisa。您可以询问余额、交易记录、限额或本月情况。我只能查询：如需转动资金，请使用控制面板中的“Move money”。",
     "placeholder": "输入消息…",
     "send": "发送",
     "close": "关闭",
@@ -36,7 +36,9 @@
     "thinking": "思考中…",
     "askBalance": "余额",
     "askHistory": "交易记录",
-    "readOnly": "只读：Lisa 无法转移资金。"
+    "readOnly": "只读：Lisa 无法转移资金。",
+    "askLimit": "我的限额",
+    "askMonth": "本月"
   },
   "businessApp": {
     "title": "企业用户：按时收款",

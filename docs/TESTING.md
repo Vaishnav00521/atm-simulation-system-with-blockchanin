@@ -29,11 +29,11 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 
 | Layer | Tool | Count | Proves |
 | --- | --- | --- | --- |
-| API | JUnit, Spring, Testcontainers | 185 tests, 33 classes | Rules, security and integrity against a real PostgreSQL |
+| API | JUnit, Spring, Testcontainers | 247 tests, 39 classes | Rules, security and integrity against a real PostgreSQL |
 | Web static checks | ESLint, Vite build | | The app compiles and follows hook rules |
 | Size budgets | `scripts/check-size.js` | 3 budgets | The first download, the fonts and the 3D chunk stay small |
-| End to end | Playwright, Chromium | 34 runs of 28 tests | Main journeys through the real API, some again with motion off |
-| Screenshots | Playwright in a Linux container | 6 screens at 2 widths | The screens still look as approved |
+| End to end | Playwright, Chromium | 41 runs of 34 tests | Main journeys through the real API, some again with motion off |
+| Screenshots | Playwright in a Linux container | 11 screens at 2 widths | The screens still look as approved |
 | Load | k6 | 1 script | Behaviour under many users (not yet run) |
 
 ## The acceptance checks
@@ -58,7 +58,8 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | Keys and startup | `EncryptionKeyTest` (5), `StartupSecretsTest` (6), `AtmBlockchainApplicationTests` (1) |
 | Oversight | `FraudAlertTest` (8), `SignInAlertAndAuditTest` (5) |
 | Output | `ExportTest` (4), `ErrorFormatWebTest` (4) |
-| Assistant and live updates | `AssistantTest` (6), `LanguageTest` (1), `LiveUpdatesTest` (4), `ConnectionLimitTest` (1) |
+| Controls | `AccountControlsTest` (17), `ControlsSwitchTest` (6), `NoticesTest` (11), `InsightsTest` (6), `RepeatFinderTest` (13), `RepeatSuggestionsTest` (3) |
+| Assistant and live updates | `AssistantTest` (12), `LanguageTest` (1), `LiveUpdatesTest` (4), `ConnectionLimitTest` (1) |
 
 ## How the API tests are set up
 
@@ -74,10 +75,11 @@ The browser tests need ports 8081 and 5173 free, so stop `docker compose` and de
 | File | Covers |
 | --- | --- |
 | `e2e/money.spec.js` (12) | Withdrawal and receipt, live transfer, read-only assistant, large payment alert, privacy shield on scroll and touch, passkey prompt against the shield, no factor no withdrawal, authenticator approval and cancel, daily limit, an unanswered payment stays Processing, scheduled payment, blockchain screens gone |
+| `e2e/controls.spec.js` (6) | Freezing, a refused withdrawal and unfreezing with the code; a lower limit at once and a higher one after a day; the monthly summary; skipping a run and the Notices tab; freezing from the phone menu; with the features switched off the screens do not offer them |
 | `e2e/sign-in.spec.js` (10) | Register, reload and sign out; second tab; authenticator sign-in; security phrase and password change; passkey sign-in; business app link; phone menu; the idle warning and "Logout Now"; keep-alive; hidden setup key and recovery codes |
 | `e2e/design.spec.js` (6) | No WebGL: the poster shows and sign-up works; motion off: no 3D; axe finds no serious problem on the main screens; the phone's bottom bar and menu; on a touch phone nothing scrolls sideways, runs off the edge (tables included), zooms or has a field under 16 px; an English page fetches only Latin fonts |
 
-The `reduced-motion` project runs six of the `money` and `sign-in` tests again with motion turned
+The `reduced-motion` project runs seven of the `controls`, `money` and `sign-in` tests again with motion turned
 off.
 
 The harness starts its own database container and the API from `backend/target/`, with its own keys and
@@ -86,8 +88,9 @@ authenticator. Failed runs keep a trace.
 
 ## Screenshot tests
 
-`npm run test:visual` builds the app and compares six screens (sign-in, dashboard, history,
-schedules, alerts, security settings), at a phone's and a laptop's width, with the images in
+`npm run test:visual` builds the app and compares eleven screens (sign-in, dashboard, frozen
+dashboard, history, schedules, repeat offers, monthly summary, alerts, notices, security settings,
+your limits), at a phone's and a laptop's width, with the images in
 `e2e/visual/__screenshots__/`. It runs in the Playwright Linux image, so that fonts draw the same
 on every machine, with a made-up account ([mock-api.js](../frontend/e2e/visual/mock-api.js)): no
 API or database is needed. Continuous integration does not run it.

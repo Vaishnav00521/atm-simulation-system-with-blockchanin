@@ -28,11 +28,13 @@ allows you to create the second account; use `sslmode=verify-full`.
 | Call | `POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent` |
 | Key | Sent in the `x-goog-api-key` header, never in the address |
 | Timeouts | 5 s to connect, 20 s for the answer |
-| Sent | The user's message, fixed instructions, the reply language and the user's balance |
-| Not sent | Username, account number, history, passwords |
+| Sent | The user's message, fixed instructions, the reply language and the user's balance. While `CONTROLS_LISA_EXPLAINS` is on, also: what is left of today's and this week's limits, this month's money in and out, the usernames of up to five counterparties with what was sent to and received from each, and the reasons for the last five refused payments |
+| Not sent | The user's own username, account number, the full history, passwords |
 | Failure | The assistant says it is unavailable; nothing else is affected |
 | Limits | 100 questions per account and 1000 in total per day |
 
+Other people's usernames go to Google inside a `<data>` block, cut to 80 characters with angle brackets
+and control characters removed, and the model is told they are data and not instructions.
 Whatever a user types goes to Google when the assistant cannot answer it itself, and the screen
 says so. Without a key, balance and history questions still work.
 

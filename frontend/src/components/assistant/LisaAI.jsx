@@ -114,7 +114,7 @@ const LisaAI = () => {
         <p className="flex items-center gap-1.5 text-[11px] text-ivory-3"><Lock size={12} aria-hidden="true" /> {t('assistant.readOnly')}</p>
         {messages.length === 0 && (
           <div className="flex flex-wrap gap-2">
-            {['askBalance', 'askHistory'].map((key) => (
+            {['askBalance', 'askHistory', 'askLimit', 'askMonth'].map((key) => (
               <button key={key} type="button" onClick={() => ask(t(`assistant.${key}`))} className="btn btn-glass btn-sm rounded-full">
                 {t(`assistant.${key}`)}
               </button>

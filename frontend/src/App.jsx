@@ -11,13 +11,14 @@ import AntiPhishingBanner from './components/session/AntiPhishingBanner';
 import BusinessAppLink from './components/layout/BusinessAppLink';
 import IdleCountdownModal from './components/session/IdleCountdownModal';
 import LanguageSelector from './components/layout/LanguageSelector';
+import { FreezeMenuButton } from './components/security/FreezePanel';
 import PageTransition from './components/ui/PageTransition';
 import Toaster from './components/ui/Toast';
 import { spring } from './design/motion';
 import { useIdleTimeout } from './hooks/useIdleTimeout';
 import { useLiveUpdates } from './hooks/useLiveUpdates';
 import { keepSessionAlive } from './api/axiosClient';
-import { useAlerts } from './api/queries';
+import { useAlerts, useControls, useNotices } from './api/queries';
 import { useAuth } from './context/authContext';
 import { GlobalContext, useGlobal } from './context/preferences';
 
@@ -47,7 +48,10 @@ const ProtectedRoute = ({ children }) => {
 const usePlaces = () => {
   const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
-  const unseen = useAlerts({}, isAuthenticated).data?.unacknowledged ?? 0;
+  // Security alerts and notices are one count: both are waiting to be looked at
+  const controls = useControls();
+  const unseen = (useAlerts({}, isAuthenticated).data?.unacknowledged ?? 0)
+    + (useNotices({}, isAuthenticated && controls.notices).data?.unseen ?? 0);
   return [
     { path: '/dashboard', icon: LayoutDashboard, label: t('nav.dashboard'), short: t('nav.home') },
     { path: '/schedules', icon: CalendarClock, label: t('nav.schedules'), short: t('nav.schedulesShort') },
@@ -230,6 +234,7 @@ const BottomBar = () => {
         <div className="mt-4 space-y-3">
           <BusinessAppLink />
           <AntiPhishingBanner />
+          <FreezeMenuButton />
           <LanguageSelector />
           <button type="button" onClick={logout} className="btn btn-danger w-full"><LogOut size={18} aria-hidden="true" /> {t('nav.signOut')}</button>
         </div>

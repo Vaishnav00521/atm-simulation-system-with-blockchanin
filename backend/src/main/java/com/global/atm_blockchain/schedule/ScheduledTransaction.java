@@ -36,6 +36,12 @@ public class ScheduledTransaction {
     /** The approval it was created with; without one, money does not leave. */
     private java.util.UUID approvalId;
 
+    /** The person skipped the next run. */
+    private boolean skipNext;
+
+    /** The run a notice has been written for, so that each run is announced once. */
+    private LocalDateTime notifiedFor;
+
     // --- GETTERS AND SETTERS ---
 
     public Long getId() { return id; }
@@ -64,6 +70,11 @@ public class ScheduledTransaction {
 
     public Boolean getActive() { return active; }
     public void setActive(Boolean active) { this.active = active; }
+
+    public boolean isSkipNext() { return skipNext; }
+
+    public LocalDateTime getNotifiedFor() { return notifiedFor; }
+    public void setNotifiedFor(LocalDateTime notifiedFor) { this.notifiedFor = notifiedFor; }
 
     public java.util.UUID getApprovalId() { return approvalId; }
     public void setApprovalId(java.util.UUID approvalId) { this.approvalId = approvalId; }

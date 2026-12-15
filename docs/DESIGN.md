@@ -109,11 +109,11 @@ status and buttons are all on screen, and the top bar shows the live state as a 
 | Route | Screen | What it holds |
 | --- | --- | --- |
 | `/login` | Sign in and registration | The Vault beside the form (above it on phones). Username first, then the security phrase and password, then a six-box code if two-factor is on. "Sign in with a passkey" and "Create a demo account" |
-| `/dashboard` | Dashboard | The balance card; what is left to withdraw today and this week; "Move money"; two limit rings; transaction history grouped by day |
-| `/schedules` | Scheduled Payments | A timeline of standing orders with each rule in words, a countdown and cancel; "New Schedule" opens a side sheet |
+| `/dashboard` | Dashboard | The balance card; what is left to withdraw today and this week; "Move money"; two limit rings (your own limit, and the bank's beside it); a solid red band while payments are frozen; the monthly summary with a table view; offers to turn repeating payments into schedules; transaction history grouped by day |
+| `/schedules` | Scheduled Payments | A timeline of standing orders with each rule in words, a countdown, "Skip next run" and cancel; "New Schedule" opens a side sheet, filled in when it comes from an offer |
 | `/activity` | Account Activity | A timeline of the user's audit events, newest highlighted, with search and filters |
-| `/alerts` | Alerts | Cards with a coloured edge by kind; unseen ones first, each with "Mark as seen" |
-| `/settings` | Settings | Profile Details, Security & MFA (with a checklist of what is set up), Sessions and Language. On phones, a list that opens each section |
+| `/alerts` | Alerts | Two tabs. Security: cards with a coloured edge by kind; unseen ones first, each with "Mark as seen". Notices: what the account will do or did (a payment due tomorrow, a skipped or refused run), each with "Mark as read" |
+| `/settings` | Settings | Profile Details, Security & MFA (with a checklist of what is set up, and Freeze payments), Your limits (lower than the bank's, a higher one waits a day), Sessions and Language. On phones, a list that opens each section |
 
 Any other address goes to the dashboard. Screens are downloaded when first opened, with a spinner
 in the meantime.

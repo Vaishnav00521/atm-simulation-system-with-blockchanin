@@ -1,6 +1,7 @@
 package com.global.atm_blockchain.schedule;
 
 import com.global.atm_blockchain.auth.ApprovalController;
+import com.global.atm_blockchain.config.properties.ControlsProperties;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,9 +21,24 @@ import java.util.Map;
 public class ScheduledTransactionController {
 
     private final ScheduledTransactionService scheduledTransactionService;
+    private final RepeatSuggestions suggestions;
+    private final ControlsProperties switches;
 
-    public ScheduledTransactionController(ScheduledTransactionService scheduledTransactionService) {
+    public ScheduledTransactionController(ScheduledTransactionService scheduledTransactionService,
+                                          RepeatSuggestions suggestions, ControlsProperties switches) {
         this.scheduledTransactionService = scheduledTransactionService;
+        this.suggestions = suggestions;
+        this.switches = switches;
+    }
+
+    /**
+     * Transfers made to the same person, for a similar amount, on a similar day, three months
+     * running. Only an offer: making the schedule still needs the person's approval.
+     */
+    @GetMapping("/suggestions")
+    public List<RepeatFinder.Suggestion> suggestions(Principal principal) {
+        ControlsProperties.requireOn(switches.insights());
+        return suggestions.of(principal.getName());
     }
 
     @GetMapping
@@ -38,6 +54,13 @@ public class ScheduledTransactionController {
                                            String approval) {
         return ScheduleResponse.from(
                 scheduledTransactionService.createSchedule(principal.getName(), request, approval));
+    }
+
+    /** Skips the next run only. It needs no approval: it can only keep money where it is. */
+    @PostMapping("/{id}/skip-next")
+    public Map<String, Boolean> skipNext(Principal principal, @PathVariable Long id) {
+        scheduledTransactionService.skipNext(principal.getName(), id);
+        return Map.of("skipNext", true);
     }
 
     @DeleteMapping("/{id}")

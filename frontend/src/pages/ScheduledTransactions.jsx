@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, Plus, Send, SkipForward, Trash2 } from 'lucide-react';
 import api from '../api/axiosClient';
-import { queryClient, useConfig, useSchedules } from '../api/queries';
+import { queryClient, useConfig, useControls, useSchedules } from '../api/queries';
 import { errorMessage } from '../api/errors';
 import { currencySymbol, formatAmount } from '../lib/format';
 import { approvalHeader, useApproval } from '../hooks/useApproval';
+import { useNow } from '../hooks/useNow';
 import { stagger, useMotionAllowed } from '../design/motion';
 import Badge from '../components/ui/Badge';
 import Card from '../components/ui/Card';
@@ -22,10 +24,16 @@ const FREQUENCIES = [
 ];
 const ICONS = { TRANSFER: Send, WITHDRAW: ArrowUpRight, DEPOSIT: ArrowDownRight };
 
+/** "0 0 9 5 * *": the 5th of every month at 09:00, as the repeat finder suggests it. */
+const MONTHLY = /^0 0 (\d{1,2}) (\d{1,2}) \* \*$/;
+
 /** The rule in plain words, for the ones this screen makes; anything else is shown as it is. */
 const inWords = (cron) => {
   const known = FREQUENCIES.find((frequency) => frequency.cron === cron);
-  return known ? `${known.label}, at 12:00 server time` : 'A custom rule';
+  if (known) return `${known.label}, at 12:00 server time`;
+  const monthly = MONTHLY.exec(cron ?? '');
+  if (monthly) return `Day ${Number(monthly[2])} of each month, at ${String(monthly[1]).padStart(2, '0')}:00 server time`;
+  return 'A custom rule';
 };
 
 /** "in 3 days", "in 5 hours": how long until the next run. */
@@ -38,17 +46,10 @@ const countdown = (when, now) => {
   return `in ${Math.round(hours / 24)} days`;
 };
 
-/** The current time, moving on each minute, for the countdowns. */
-const useNow = () => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-};
-
 const ScheduledTransactions = () => {
+  // From "Make this a schedule" on the dashboard: the form opens filled in, and is approved as usual
+  const prefill = useLocation().state?.prefill;
+  const controls = useControls();
   const [problem, setProblem] = useState('');
   const { withApproval, dialog } = useApproval();
   const query = useSchedules();
@@ -59,12 +60,16 @@ const ScheduledTransactions = () => {
   const allowed = useMotionAllowed();
 
   // Form State
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(Boolean(prefill));
   const canDeposit = useConfig().data?.demoDeposits;
-  const [type, setType] = useState('TRANSFER');
-  const [amount, setAmount] = useState('');
-  const [targetAddress, setTargetAddress] = useState('');
-  const [cronExpression, setCronExpression] = useState(FREQUENCIES[0].cron);
+  const [type, setType] = useState(prefill?.type ?? 'TRANSFER');
+  const [amount, setAmount] = useState(prefill?.amount ?? '');
+  const [targetAddress, setTargetAddress] = useState(prefill?.targetAddress ?? '');
+  const [cronExpression, setCronExpression] = useState(prefill?.cronExpression ?? FREQUENCIES[0].cron);
+  // A rule that is not one of the usual three is offered as well, when it came from a suggestion
+  const rules = FREQUENCIES.some((frequency) => frequency.cron === cronExpression)
+    ? FREQUENCIES
+    : [...FREQUENCIES, { label: inWords(cronExpression), cron: cronExpression }];
 
   const reload = () => queryClient.invalidateQueries({ queryKey: ['schedules'] });
 
@@ -88,6 +93,16 @@ const ScheduledTransactions = () => {
       reload();
     } catch (err) {
       if (!err.cancelled) setProblem(errorMessage(err, 'Failed to schedule transaction.'));
+    }
+  };
+
+  const handleSkip = async (id) => {
+    try {
+      await api.post(`/api/schedules/${id}/skip-next`);
+      setProblem('');
+      reload();
+    } catch (err) {
+      setProblem(errorMessage(err, 'Failed to skip the next run.'));
     }
   };
 
@@ -149,9 +164,9 @@ const ScheduledTransactions = () => {
             )}
 
             <div>
-              <label htmlFor="schedule-rule" className="field-label">Repeats (at 12:00, server time)</label>
+              <label htmlFor="schedule-rule" className="field-label">Repeats (server time)</label>
               <select id="schedule-rule" value={cronExpression} onChange={(e) => setCronExpression(e.target.value)} className="field">
-                {FREQUENCIES.map((frequency) => (
+                {rules.map((frequency) => (
                   <option key={frequency.cron} value={frequency.cron}>{frequency.label}</option>
                 ))}
               </select>
@@ -218,14 +233,22 @@ const ScheduledTransactions = () => {
                         <span className="flex flex-col gap-1">
                           <Badge tone="gold" dot={false} className="w-fit">{countdown(schedule.nextExecutionTime, now)}</Badge>
                           <span className="numerals text-xs text-ivory-3">{new Date(schedule.nextExecutionTime).toLocaleString()}</span>
+                          {schedule.skipNext && <Badge tone="ochre" dot={false} className="w-fit">This run is skipped</Badge>}
                         </span>
                       ) : <span className="text-ivory-3">—</span>}
                     </td>
                     <td className="c-action p-4 text-right">
                       {schedule.active && (
-                        <button type="button" aria-label="Cancel schedule" onClick={() => handleCancel(schedule.id)} className="btn btn-danger btn-icon btn-sm">
-                          <Trash2 size={16} aria-hidden="true" />
-                        </button>
+                        <span className="inline-flex gap-2">
+                          {controls.notices && !schedule.skipNext && (
+                            <button type="button" aria-label="Skip next run" title="Skip next run" onClick={() => handleSkip(schedule.id)} className="btn btn-glass btn-icon btn-sm">
+                              <SkipForward size={16} aria-hidden="true" />
+                            </button>
+                          )}
+                          <button type="button" aria-label="Cancel schedule" onClick={() => handleCancel(schedule.id)} className="btn btn-danger btn-icon btn-sm">
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </span>
                       )}
                     </td>
                   </motion.tr>

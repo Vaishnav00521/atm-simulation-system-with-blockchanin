@@ -52,6 +52,25 @@ Every withdrawal, transfer and new standing order that takes money out needs an 
 A stolen password, or a stolen session, is therefore not enough to move money. An account with no
 factor can sign in but cannot pay out.
 
+## Freezing, own limits and notices
+
+- **Freeze:** one tap, no approval, because it can only make the account safer. It refuses
+  withdrawals, transfers and scheduled payments before anything is checked or moved. Lifting it
+  needs a security approval consumed in the same transaction, so a stolen session cannot undo it.
+- **Own limits:** the limit that counts is the lower of the bank's and your own. Lowering applies
+  at once. Raising needs a security approval and waits 24 hours, with a notice, so that a thief
+  with a session cannot lift a limit and use it in the same sitting.
+- **Notices:** a note a day before a scheduled payment runs, so that one run can be skipped, and
+  when a run is skipped, fails or a schedule is switched off. They inform; they never move money.
+- **Switches:** each feature can be turned off (`CONTROLS_*`, see [SETUP.md](SETUP.md)). Off only
+  stops what is new: a freeze or lower limit already set stays in force and a freeze can always be
+  lifted, so no switch weakens an account.
+- **What Lisa sends to the model:** besides the balance, the limits left today and this week,
+  this month's totals, the largest counterparties and the latest refused payments. Names that
+  other people chose are placed inside a `<data>` block with angle brackets and control characters
+  removed, capped at 80 characters, and the model is told they are data, not instructions. She has
+  no tools and cannot move money.
+
 ## Authorisation
 
 | Access | Who |
@@ -145,5 +164,6 @@ gets scanned: keep it from onlookers.
 - [ ] Money or security change: approval or password required, audit event written
 - [ ] No secret, token or personal data in logs, errors or URLs
 - [ ] New table or column: least-privilege grant
+- [ ] A new self-service feature: a switch that only stops what is new, and never weakens a setting already made
 
 For a full review, give [SECURITY_AUDIT_PROMPT.md](SECURITY_AUDIT_PROMPT.md) to a fresh reviewer.

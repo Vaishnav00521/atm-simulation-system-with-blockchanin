@@ -1,5 +1,6 @@
 package com.global.atm_blockchain.payment;
 
+import com.global.atm_blockchain.account.AccountControls;
 import com.global.atm_blockchain.account.Money;
 import com.global.atm_blockchain.account.User;
 import com.global.atm_blockchain.account.UserRepository;
@@ -46,6 +47,7 @@ public class PaymentService {
     private final TransactionRepository transactions;
     private final LedgerWriter ledger;
     private final VelocityPolicy velocity;
+    private final AccountControls controls;
     private final Approvals approvals;
     private final FraudAlerts fraud;
     private final Money money;
@@ -56,7 +58,7 @@ public class PaymentService {
     private final boolean demoDeposits;
 
     public PaymentService(UserRepository users, TransactionRepository transactions, LedgerWriter ledger,
-                          VelocityPolicy velocity, Approvals approvals, FraudAlerts fraud, Money money,
+                          VelocityPolicy velocity, AccountControls controls, Approvals approvals, FraudAlerts fraud, Money money,
                           AuditLogService audit,
                           ApplicationEventPublisher events, AppProperties properties, DataSource dataSource,
                           PlatformTransactionManager transactionManager) {
@@ -64,6 +66,7 @@ public class PaymentService {
         this.transactions = transactions;
         this.ledger = ledger;
         this.velocity = velocity;
+        this.controls = controls;
         this.approvals = approvals;
         this.fraud = fraud;
         this.money = money;
@@ -133,6 +136,8 @@ public class PaymentService {
         List<Balance> locked = lock(user, recipient);
 
         if (payer != null) {
+            // First, so a frozen account refuses before it says anything about limits or funds
+            controls.requireNotFrozen(user.getId());
             velocity.check(user.getId(), amount);
             if (balanceOf(locked, user).balance().compareTo(amount) < 0) {
                 throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,

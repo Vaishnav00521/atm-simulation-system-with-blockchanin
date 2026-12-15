@@ -23,6 +23,17 @@ const get = (url, params) => async () => (await api.get(url, { params })).data;
 export const useConfig = () =>
   useQuery({ queryKey: ['config'], queryFn: get('/api/config'), staleTime: Infinity });
 
+/** Which of the self-service features this deployment has on. While unknown, each counts as on. */
+export const useControls = () => {
+  const controls = useConfig().data?.controls ?? {};
+  return {
+    freeze: controls.freeze !== false,
+    ownLimits: controls.ownLimits !== false,
+    notices: controls.notices !== false,
+    insights: controls.insights !== false,
+  };
+};
+
 export const useBalances = () =>
   useQuery({ queryKey: ['balances'], queryFn: get('/api/dashboard/metrics') });
 
@@ -67,9 +78,36 @@ export const useAlerts = ({ page = 0, size = 20 } = {}, enabled = true) =>
 
 export const useSchedules = () => useQuery({ queryKey: ['schedules'], queryFn: get('/api/schedules') });
 
+/** Transfers made three months running, offered as schedules. Only an offer. */
+export const useSuggestions = () =>
+  useQuery({ queryKey: ['schedules', 'suggestions'], queryFn: get('/api/schedules/suggestions') });
+
+/** Whether payments are frozen on this account. */
+export const useAccountControls = () =>
+  useQuery({ queryKey: ['controls'], queryFn: get('/api/account/controls') });
+
+/** Things to know that are not attacks: a payment coming up, a run that did not happen. */
+export const useNotices = ({ page = 0, size = 20 } = {}, enabled = true) =>
+  useQuery({
+    queryKey: ['notices', { page, size }],
+    queryFn: get('/api/notices', { page, size }),
+    placeholderData: keepPreviousData,
+    // A run being announced sends a live update, but one that arrives while offline does not
+    refetchInterval: 60_000,
+    enabled,
+  });
+
+/** One month of the person's own money; the month is like 2026-12. */
+export const useMonthly = (month) =>
+  useQuery({
+    queryKey: ['insights', month],
+    queryFn: get('/api/insights/monthly', { month }),
+    placeholderData: keepPreviousData,
+  });
+
 /** Refetches everything a payment changes. */
 export const refreshMoney = () =>
-  Promise.all(['balances', 'transactions', 'alerts']
+  Promise.all(['balances', 'transactions', 'alerts', 'notices', 'controls', 'insights', 'schedules']
     .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
 /**

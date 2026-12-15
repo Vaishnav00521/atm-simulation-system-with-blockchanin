@@ -3,11 +3,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Banknote, Bell, Check, ChevronLeft, ChevronRight, MonitorSmartphone, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../api/axiosClient';
-import { queryClient, useAlerts } from '../api/queries';
+import { queryClient, useAlerts, useControls, useNotices } from '../api/queries';
 import { errorMessage } from '../api/errors';
 import { formatTime } from '../lib/format';
 import { useGlobal } from '../context/preferences';
 import { duration, ease, stagger, useMotionAllowed } from '../design/motion';
+import NoticeList from '../components/alerts/NoticeList';
 import EmptyState from '../components/ui/EmptyState';
 import PageHeader from '../components/ui/PageHeader';
 import Skeleton from '../components/ui/Skeleton';
@@ -22,7 +23,7 @@ const KINDS = {
 const OTHER = { icon: Bell, edge: 'before:bg-ivory-3', tint: 'text-ivory-2' };
 
 /** The signed-in user's fraud alerts. */
-const Alerts = () => {
+const SecurityAlerts = () => {
   const { privacyMode } = useGlobal();
   const allowed = useMotionAllowed();
   const [page, setPage] = useState(0);
@@ -45,7 +46,7 @@ const Alerts = () => {
   const ordered = [...alerts.filter((alert) => !alert.acknowledgedAt), ...alerts.filter((alert) => alert.acknowledgedAt)];
 
   return (
-    <div className="mx-auto w-full max-w-[1000px] space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Watching your account"
         description={(
@@ -105,6 +106,53 @@ const Alerts = () => {
           <button type="button" aria-label="Next page" disabled={alerts.length < PAGE_SIZE} onClick={() => setPage(page + 1)} className="btn btn-glass btn-icon btn-sm"><ChevronRight size={16} aria-hidden="true" /></button>
         </div>
       )}
+    </div>
+  );
+};
+
+const TABS = [['security', 'Security'], ['notices', 'Notices']];
+
+/** Two lists in one place: security alerts, and notices about what the account will do or did. */
+const Alerts = () => {
+  const controls = useControls();
+  const [tab, setTab] = useState('security');
+  const unseen = {
+    security: useAlerts().data?.unacknowledged ?? 0,
+    notices: useNotices({}, controls.notices).data?.unseen ?? 0,
+  };
+  const shown = controls.notices ? TABS : TABS.slice(0, 1);
+
+  return (
+    <div className="mx-auto w-full max-w-[1000px] space-y-6 p-4 sm:p-6 lg:p-8">
+      <div role="tablist" aria-label="Alerts" className="flex gap-2">
+        {shown.map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`alerts-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls="alerts-panel"
+            onClick={() => setTab(id)}
+            className={`btn btn-sm ${tab === id ? 'btn-gold' : 'btn-glass'}`}
+          >
+            {name}
+            {unseen[id] > 0 && <span className="numerals rounded-full bg-black/25 px-1.5 text-[11px] leading-5" aria-label={`, ${unseen[id]} not yet seen`}>{unseen[id]}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div id="alerts-panel" role="tabpanel" aria-labelledby={`alerts-tab-${tab}`}>
+        {tab === 'security' || !controls.notices ? <SecurityAlerts /> : (
+          <div className="space-y-6">
+            <PageHeader
+              eyebrow="What your account will do"
+              description="A note a day before a scheduled payment runs, so that you can skip it, and whenever one is skipped, refused or switched off. Nothing here is an attack: those are on the Security tab."
+            />
+            <NoticeList />
+          </div>
+        )}
+      </div>
     </div>
   );
 };

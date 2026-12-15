@@ -118,6 +118,11 @@ All are environment variables. With the `local` profile the API also reads `.env
 | `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_PARTITIONED` | `Strict`, `false` | Change only without the `/api` rewrite |
 | `GEMINI_API_KEY` | empty | Lets the assistant answer free-form questions |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | |
+| `CONTROLS_FREEZE` | `true` | Freezing payments. Off stops new freezes; one already set holds and can be lifted |
+| `CONTROLS_OWN_LIMITS` | `true` | Limits below the bank's. Off stops new ones; one already set holds |
+| `CONTROLS_NOTICES` | `true` | Notices, the note a day before a scheduled payment, and skipping one run |
+| `CONTROLS_INSIGHTS` | `true` | The monthly summary, and offers to turn repeating payments into schedules |
+| `CONTROLS_LISA_EXPLAINS` | `true` | Lisa's answers on limits and the month, and the extra figures she is given |
 | `VAULT_KEY_VERSION`, `VAULT_AES_KEY_PREVIOUS` | `1`, empty | For changing the key |
 | `PORT` | `8081` | API port |
 | `MAX_CONNECTIONS` | `10000` | Open connections; a signed-in person uses about two |

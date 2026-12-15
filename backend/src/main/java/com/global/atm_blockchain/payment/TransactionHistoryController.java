@@ -23,7 +23,7 @@ public class TransactionHistoryController {
     private static final int MAX_PAGE_SIZE = 100;
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
-    private static final List<String> REFUSED_PAYMENTS =
+    public static final List<String> REFUSED_PAYMENTS =
             List.of("DEPOSIT_FAILED", "WITHDRAW_FAILED", "TRANSFER_FAILED");
 
     /** A payment the bank refused. It moved nothing, so it is in the audit log and not the ledger. */
@@ -52,7 +52,7 @@ public class TransactionHistoryController {
                 .map(TransactionHistoryController::failedPayment));
     }
 
-    private static FailedPayment failedPayment(AuditEvent event) {
+    public static FailedPayment failedPayment(AuditEvent event) {
         // Written by PaymentService as "what was asked | why it was refused"
         String detail = event.getDetail() == null ? "" : event.getDetail();
         int split = detail.lastIndexOf(" | ");

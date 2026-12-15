@@ -7,6 +7,7 @@ import com.global.atm_blockchain.auth.RateLimits;
 import com.global.atm_blockchain.auth.SessionService;
 import com.global.atm_blockchain.config.SecurityConfig;
 import com.global.atm_blockchain.config.properties.PropertiesConfig;
+import com.global.atm_blockchain.schedule.RepeatSuggestions;
 import com.global.atm_blockchain.schedule.ScheduledTransactionController;
 import com.global.atm_blockchain.schedule.ScheduledTransactionService;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class ErrorFormatWebTest {
 
     @Autowired private MockMvc mvc;
     @MockitoBean private ScheduledTransactionService scheduledTransactionService;
+    @MockitoBean private RepeatSuggestions repeatSuggestions;
     @MockitoBean private SessionService sessionService;
     @MockitoBean private AuditLogService auditLogService;
     @MockitoBean private AttackGuard attackGuard;

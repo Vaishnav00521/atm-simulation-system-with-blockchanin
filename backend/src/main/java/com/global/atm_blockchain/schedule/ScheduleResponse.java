@@ -14,11 +14,12 @@ public record ScheduleResponse(
         String targetAddress,
         String cronExpression,
         LocalDateTime nextExecutionTime,
-        Boolean active) {
+        Boolean active,
+        boolean skipNext) {
 
     public static ScheduleResponse from(ScheduledTransaction schedule) {
         return new ScheduleResponse(schedule.getId(), schedule.getType(), schedule.getCurrency(),
                 Money.format(schedule.getAmount()), schedule.getTargetAddress(), schedule.getCronExpression(),
-                schedule.getNextExecutionTime(), schedule.getActive());
+                schedule.getNextExecutionTime(), schedule.getActive(), schedule.isSkipNext());
     }
 }

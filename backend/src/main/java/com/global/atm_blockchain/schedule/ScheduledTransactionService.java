@@ -6,6 +6,8 @@ import com.global.atm_blockchain.account.UserRepository;
 import com.global.atm_blockchain.audit.AuditLogService;
 import com.global.atm_blockchain.auth.Approvals;
 import com.global.atm_blockchain.common.ApiException;
+import com.global.atm_blockchain.config.properties.ControlsProperties;
+import com.global.atm_blockchain.notice.Notices;
 import com.global.atm_blockchain.payment.PaymentCommand;
 import com.global.atm_blockchain.payment.PaymentService;
 import com.global.atm_blockchain.payment.PaymentType;
@@ -20,7 +22,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,18 +35,26 @@ public class ScheduledTransactionService {
 
     private static final int MAX_ACTIVE_SCHEDULES = 20;
 
+    /** How long before a run the person is told about it. */
+    private static final Duration ANNOUNCE_AHEAD = Duration.ofHours(24);
+
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
     private final ScheduledTransactionRepository schedules;
     private final UserRepository users;
     private final PaymentService payments;
     private final AuditLogService auditLogService;
     private final Money money;
     private final Approvals approvals;
+    private final Notices notices;
     private final TransactionTemplate inTransaction;
 
     public ScheduledTransactionService(ScheduledTransactionRepository schedules, UserRepository users,
                                        PaymentService payments, AuditLogService auditLogService, Money money,
-                                       Approvals approvals, PlatformTransactionManager transactionManager) {
+                                       Approvals approvals, Notices notices,
+                                       PlatformTransactionManager transactionManager) {
         this.money = money;
+        this.notices = notices;
         this.approvals = approvals;
         this.inTransaction = new TransactionTemplate(transactionManager);
         this.schedules = schedules;
@@ -79,6 +91,10 @@ public class ScheduledTransactionService {
         schedule.setCronExpression(request.cronExpression());
         schedule.setActive(true);
         schedule.setNextExecutionTime(firstRun);
+        // Someone who has just made it does not need telling that it is coming
+        if (!firstRun.isAfter(LocalDateTime.now().plus(ANNOUNCE_AHEAD))) {
+            schedule.setNotifiedFor(firstRun);
+        }
 
         PaymentType type = PaymentType.valueOf(request.type());
         // A standing order takes money out later with nobody there, so it is approved now
@@ -109,6 +125,18 @@ public class ScheduledTransactionService {
         auditLogService.logSuccess(username, "SCHEDULE_CANCELLED", "Cancelled schedule ID " + scheduleId, "system");
     }
 
+    /** Skips the next run only; the one after it happens as usual. Safe, so it needs no approval. */
+    public void skipNext(String username, Long scheduleId) {
+        ControlsProperties.requireOn(notices.enabled());
+        ScheduledTransaction schedule = schedules.findByIdAndUser_Username(scheduleId, username)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Schedule not found"));
+        if (!Boolean.TRUE.equals(schedule.getActive()) || schedules.markSkipNext(scheduleId) != 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "This schedule is not active.");
+        }
+        auditLogService.logSuccess(username, "SCHEDULE_SKIP_NEXT", "Skip the next run of schedule ID " + scheduleId,
+                "system");
+    }
+
     @Scheduled(fixedRate = 60000)
     public void executeDueSchedules() {
         executeDueSchedules(LocalDateTime.now());
@@ -116,12 +144,33 @@ public class ScheduledTransactionService {
 
     /** Runs everything due at the given time. A missed run happens once, not once per missed slot. */
     public void executeDueSchedules(LocalDateTime now) {
+        announceUpcoming(now);
         for (ScheduledTransaction schedule : schedules.findDue(now)) {
             try {
                 run(schedule, now);
             } catch (RuntimeException e) {
                 // Still due, so it is tried again; the idempotency key stops a double payment
                 log.error("Schedule {} failed and will be retried", schedule.getId(), e);
+            }
+        }
+    }
+
+    /** One notice for each run of money leaving, however many times this looks at it. */
+    private void announceUpcoming(LocalDateTime now) {
+        if (!notices.enabled()) {
+            return;
+        }
+        for (ScheduledTransaction schedule : schedules.findToAnnounce(now, now.plus(ANNOUNCE_AHEAD))) {
+            try {
+                inTransaction.executeWithoutResult(status -> {
+                    if (schedules.claimAnnouncement(schedule.getId()) == 1) {
+                        notices.add(schedule.getUser().getId(), Notices.Kind.UPCOMING_RUN,
+                                describe(schedule) + " runs at " + WHEN.format(schedule.getNextExecutionTime())
+                                        + ". You can skip this time.", schedule.getId());
+                    }
+                });
+            } catch (RuntimeException e) {
+                log.error("Could not announce schedule {}", schedule.getId(), e);
             }
         }
     }
@@ -146,20 +195,48 @@ public class ScheduledTransactionService {
             switchOff(schedule, "is not valid");
             return;
         }
+        LocalDateTime due = schedule.getNextExecutionTime();
 
+        if (schedule.isSkipNext()) {
+            schedules.clearSkipNext(schedule.getId());
+            // Only the one that moves it on says so
+            if (schedules.advance(schedule.getId(), due, next) == 1) {
+                notices.add(schedule.getUser().getId(), Notices.Kind.RUN_SKIPPED,
+                        describe(schedule) + " due " + WHEN.format(due) + " was skipped, as you asked.",
+                        schedule.getId());
+            }
+            return;
+        }
+
+        String refusal = null;
         try {
             payments.execute(payment);
         } catch (ApiException | VelocityLimitExceededException refused) {
             // Already in the audit log. This run is skipped; the next one is attempted as usual
             log.info("Schedule {} was refused: {}", schedule.getId(), refused.getMessage());
+            refusal = refused.getMessage();
         }
-        schedules.reschedule(schedule.getId(), next);
+        boolean moved = schedules.advance(schedule.getId(), due, next) == 1;
+        if (refusal != null && moved) {
+            notices.add(schedule.getUser().getId(), Notices.Kind.RUN_FAILED,
+                    describe(schedule) + " due " + WHEN.format(due) + " was not made: " + refusal, schedule.getId());
+        }
     }
 
     private void switchOff(ScheduledTransaction schedule, String why) {
-        schedules.deactivate(schedule.getId());
-        auditLogService.logFailure(schedule.getUser().getUsername(), "SCHEDULE_FAILED",
-                "Schedule " + schedule.getId() + " " + why + " and was switched off", "system");
+        if (schedules.deactivate(schedule.getId()) == 1) {
+            auditLogService.logFailure(schedule.getUser().getUsername(), "SCHEDULE_FAILED",
+                    "Schedule " + schedule.getId() + " " + why + " and was switched off", "system");
+            notices.add(schedule.getUser().getId(), Notices.Kind.SCHEDULE_OFF,
+                    describe(schedule) + " " + why + " and was switched off.", schedule.getId());
+        }
+    }
+
+    private static String describe(ScheduledTransaction schedule) {
+        String to = schedule.getTargetAddress() == null ? "" : " to " + schedule.getTargetAddress();
+        BigDecimal amount = schedule.getAmount() == null ? null : Money.format(schedule.getAmount());
+        return schedule.getType() + " of " + (amount == null ? "?" : amount.toPlainString()) + " "
+                + schedule.getCurrency() + to;
     }
 
     private static Optional<LocalDateTime> nextRun(String cron, LocalDateTime after) {

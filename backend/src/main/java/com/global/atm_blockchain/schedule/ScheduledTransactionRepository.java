@@ -26,8 +26,40 @@ public interface ScheduledTransactionRepository extends JpaRepository<ScheduledT
     @Query("update ScheduledTransaction s set s.nextExecutionTime = :next where s.id = :id")
     void reschedule(@Param("id") Long id, @Param("next") LocalDateTime next);
 
+    /** Moves on only if nobody else already has, so that one run is dealt with once. Returns 1 for the one that did. */
     @Transactional
     @Modifying
-    @Query("update ScheduledTransaction s set s.active = false where s.id = :id")
-    void deactivate(@Param("id") Long id);
+    @Query("update ScheduledTransaction s set s.nextExecutionTime = :next " +
+           "where s.id = :id and s.nextExecutionTime = :expected")
+    int advance(@Param("id") Long id, @Param("expected") LocalDateTime expected, @Param("next") LocalDateTime next);
+
+    /** Returns 1 only the first time, so that a schedule is switched off, and said so, once. */
+    @Transactional
+    @Modifying
+    @Query("update ScheduledTransaction s set s.active = false where s.id = :id and s.active = true")
+    int deactivate(@Param("id") Long id);
+
+    /** Runs of money leaving within the next stretch that nobody has been told about yet. */
+    @Query("select s from ScheduledTransaction s join fetch s.user " +
+           "where s.active = true and s.type <> 'DEPOSIT' and s.nextExecutionTime > :now " +
+           "and s.nextExecutionTime <= :until " +
+           "and (s.notifiedFor is null or s.notifiedFor <> s.nextExecutionTime) order by s.nextExecutionTime, s.id")
+    List<ScheduledTransaction> findToAnnounce(@Param("now") LocalDateTime now, @Param("until") LocalDateTime until);
+
+    /** Returns 1 for the one caller that gets to write the notice for this run. */
+    @Transactional
+    @Modifying
+    @Query("update ScheduledTransaction s set s.notifiedFor = s.nextExecutionTime " +
+           "where s.id = :id and s.active = true and (s.notifiedFor is null or s.notifiedFor <> s.nextExecutionTime)")
+    int claimAnnouncement(@Param("id") Long id);
+
+    @Transactional
+    @Modifying
+    @Query("update ScheduledTransaction s set s.skipNext = true where s.id = :id and s.active = true")
+    int markSkipNext(@Param("id") Long id);
+
+    @Transactional
+    @Modifying
+    @Query("update ScheduledTransaction s set s.skipNext = false where s.id = :id and s.skipNext = true")
+    int clearSkipNext(@Param("id") Long id);
 }

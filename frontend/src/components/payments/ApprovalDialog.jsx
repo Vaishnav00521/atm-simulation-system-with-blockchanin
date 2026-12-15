@@ -42,7 +42,9 @@ const PasskeyMark = ({ waiting }) => {
  * Asks for the passkey or an authenticator code, for exactly the terms shown. The server
  * answers with an approval that covers those terms once.
  */
-const ApprovalDialog = ({ terms, onApproved, onCancel }) => {
+const ApprovalDialog = ({ terms: asked, onApproved, onCancel }) => {
+  // `note` is for the person reading this dialog; the server is sent only the terms
+  const { note, ...terms } = asked;
   const methods = useQuery({
     queryKey: ['approval-methods'],
     queryFn: async () => (await api.get('/api/approvals/methods')).data,
@@ -74,6 +76,7 @@ const ApprovalDialog = ({ terms, onApproved, onCancel }) => {
   };
 
   const rows = [
+    ['For', note],
     ['Amount', terms.amount && formatAmount(terms.amount)],
     ['To', terms.recipient],
     ['Repeats', terms.cronExpression && 'Yes, on the schedule you chose'],

@@ -1,13 +1,16 @@
 import React from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { CalendarDays, Clock, Landmark, RefreshCw } from 'lucide-react';
-import { refreshMoney, useBalances, useLimits } from '../api/queries';
+import { refreshMoney, useBalances, useControls, useLimits } from '../api/queries';
 import { useSecurityShield } from '../hooks/useSecurityShield';
 import { useChangeCount } from '../hooks/useFresh';
 import { formatAmount } from '../lib/format';
 import { useGlobal } from '../context/preferences';
 import TransactionPanel from '../components/payments/TransactionPanel';
 import TransactionHistory from '../components/payments/TransactionHistory';
+import MonthlySummary from '../components/insights/MonthlySummary';
+import RepeatOffers from '../components/insights/RepeatOffers';
+import { FrozenBanner } from '../components/security/FreezePanel';
 import LockScreen from '../components/session/LockScreen';
 import Amount, { HIDDEN } from '../components/ui/Amount';
 import Card from '../components/ui/Card';
@@ -63,7 +66,7 @@ const Stat = ({ title, value, currency, note, icon, privacyMode }) => (
 );
 
 /** A limit as a ring filling to the share used. */
-const Limit = ({ name, used, limit, currency, privacyMode }) => {
+const Limit = ({ name, used, limit, bank, currency, privacyMode }) => {
   const percent = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   return (
     <div className="flex items-center gap-4">
@@ -74,6 +77,10 @@ const Limit = ({ name, used, limit, currency, privacyMode }) => {
       <div className="min-w-0">
         <p className="text-sm font-medium text-ivory">{name}</p>
         <p className="numerals mt-1 text-xs text-ivory-2">{privacyMode ? HIDDEN : `${formatAmount(used, currency)} of ${formatAmount(limit, currency)}`}</p>
+        {/* Said in words, because the ring alone cannot tell whose limit it is */}
+        {!privacyMode && bank > limit && (
+          <p className="numerals mt-0.5 text-xs text-ivory-3">Your limit; the bank&rsquo;s is {formatAmount(bank, currency)}</p>
+        )}
       </div>
     </div>
   );
@@ -84,6 +91,7 @@ const Dashboard = () => {
   const { privacyActive, unlock } = useSecurityShield(120_000);
   const balances = useBalances();
   const limits = useLimits();
+  const controls = useControls();
 
   const currency = balances.data?.currency;
   const usage = limits.data;
@@ -96,6 +104,8 @@ const Dashboard = () => {
       </AnimatePresence>
 
       <div className={`mx-auto w-full max-w-[1400px] space-y-6 p-4 sm:p-6 lg:p-8 ${privacyActive ? 'pointer-events-none select-none opacity-40 blur-xl' : ''}`}>
+        <FrozenBanner />
+
         <PageHeader
           eyebrow="Overview"
           description="Your balance and every movement on your account. Demonstration money only."
@@ -126,8 +136,8 @@ const Dashboard = () => {
               </div>
               {usage ? (
                 <>
-                  <Limit name="Last 24 hours" used={usage.dailyUsed} limit={usage.dailyLimit} currency={usage.currency} privacyMode={privacyMode} />
-                  <Limit name="Last 7 days" used={usage.weeklyUsed} limit={usage.weeklyLimit} currency={usage.currency} privacyMode={privacyMode} />
+                  <Limit name="Last 24 hours" used={usage.dailyUsed} limit={usage.dailyLimit} bank={usage.bankDaily} currency={usage.currency} privacyMode={privacyMode} />
+                  <Limit name="Last 7 days" used={usage.weeklyUsed} limit={usage.weeklyLimit} bank={usage.bankWeekly} currency={usage.currency} privacyMode={privacyMode} />
                 </>
               ) : (
                 <div className="space-y-4"><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
@@ -135,6 +145,9 @@ const Dashboard = () => {
             </Card>
           </Reveal>
         </div>
+
+        {controls.insights && <Reveal><MonthlySummary /></Reveal>}
+        {controls.insights && <RepeatOffers />}
 
         <Reveal><TransactionHistory /></Reveal>
       </div>

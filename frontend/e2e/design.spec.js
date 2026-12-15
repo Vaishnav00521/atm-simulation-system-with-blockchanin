@@ -84,6 +84,15 @@ test('no screen has a serious accessibility problem', async ({ page }) => {
   await page.getByRole('button', { name: 'Security & MFA' }).click();
   await expect(page.getByRole('button', { name: 'Add passkey' })).toBeVisible();
   expect(await seriousProblems(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Your limits' }).click();
+  await expect(page.getByRole('button', { name: 'Save limits' })).toBeVisible();
+  expect(await seriousProblems(page)).toEqual([]);
+
+  await page.getByRole('navigation', { name: 'Main Menu' }).getByRole('link', { name: 'Alerts' }).click();
+  await page.getByRole('tab', { name: /^Notices/ }).click();
+  await expect(page.getByText('No notices.')).toBeVisible();
+  expect(await seriousProblems(page)).toEqual([]);
 });
 
 test('on a phone, the bottom bar holds the main places and the menu the rest', async ({ page }) => {
@@ -157,6 +166,19 @@ test.describe('on a touch phone', () => {
 
     await page.getByRole('button', { name: 'Security & MFA' }).click();
     await expect(page.getByRole('button', { name: 'Add passkey' })).toBeVisible();
+    expect(await phoneProblems(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'All settings' }).click();
+    await page.getByRole('button', { name: 'Your limits' }).click();
+    await expect(page.getByRole('button', { name: 'Save limits' })).toBeVisible();
+    expect(await phoneProblems(page)).toEqual([]);
+
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/alerts');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await page.getByRole('tab', { name: /^Notices/ }).click();
+    await expect(page.getByText('No notices.')).toBeVisible();
     expect(await phoneProblems(page)).toEqual([]);
   });
 });
