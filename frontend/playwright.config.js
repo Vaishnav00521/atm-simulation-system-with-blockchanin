@@ -6,8 +6,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
-  // Screenshots have their own configuration and run in Linux: playwright.visual.config.js
-  testIgnore: ['visual/**'],
+  // Screenshots have their own configuration and run in Linux: playwright.visual.config.js.
+  // The connection screens run against a pretend bank, on a built app: playwright.connection.config.js
+  testIgnore: ['visual/**', 'connection/**'],
   globalTeardown: './e2e/stop-database.js',
   timeout: 60_000,
   // The API keeps rate limits in memory, so tests share one server
