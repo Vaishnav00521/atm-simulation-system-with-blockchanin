@@ -1,6 +1,8 @@
 package app.cashflow.reminder;
 
 import app.cashflow.business.Access;
+import app.cashflow.buyer.PaymentRecord;
+import app.cashflow.buyer.PaymentRecords;
 import app.cashflow.common.ApiException;
 import app.cashflow.common.Db;
 import app.cashflow.config.AppProperties;
@@ -22,6 +24,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,12 +46,15 @@ public class ReminderController {
     private final Access access;
     private final Invoices invoices;
     private final AppProperties properties;
+    private final PaymentRecords records;
 
-    public ReminderController(Db db, Access access, Invoices invoices, AppProperties properties) {
+    public ReminderController(Db db, Access access, Invoices invoices, AppProperties properties,
+                              PaymentRecords records) {
         this.db = db;
         this.access = access;
         this.invoices = invoices;
         this.properties = properties;
+        this.records = records;
     }
 
     /** Invoices whose next reminder has come due and has not been sent. */
@@ -81,7 +87,23 @@ public class ReminderController {
                 }
             });
         }
+        if (properties.features().paymentRecord()) {
+            order(result, records.byBuyer(business, all));
+        }
         return result;
+    }
+
+    /**
+     * Those who most often pay late first, then the most overdue, then the largest. A buyer with no
+     * history is neither favoured nor held back. The order only decides who is asked first.
+     */
+    private static void order(List<Map<String, Object>> rows, Map<Long, PaymentRecord> records) {
+        Comparator<Map<String, Object>> byLateShare = Comparator.comparingDouble(row ->
+                -records.getOrDefault(((Number) row.get("buyerId")).longValue(), PaymentRecord.NONE).lateShare());
+        rows.sort(byLateShare
+                .thenComparing(row -> -((Number) row.get("daysOverdue")).longValue())
+                .thenComparing(row -> ((java.math.BigDecimal) row.get("balance")).negate())
+                .thenComparing(row -> ((Number) row.get("id")).longValue()));
     }
 
     private static Optional<Step> step(Invoice i, LocalDate today) {
@@ -118,13 +140,26 @@ public class ReminderController {
                 .query(String.class).single();
 
         String step = Step.at(invoice.dueDate(), today).orElse(Step.EARLY).name();
-        String body = ReminderTexts.write(new ReminderTexts.Facts(buyer.name(), seller, invoice.number(),
-                        invoice.balance(), invoice.dueDate(), "OVERDUE".equals(status), invoice.daysOverdue(today),
-                        invoice.reason(), invoice.lawApplies(), properties.publicUrl() + "/pay/" + invoice.payToken()),
-                buyer.language(), properties.rules().confirmed());
-        long reminderId = db.insert("insert into reminders (business_id, invoice_id, step, channel, language, body, "
-                        + "prepared_by, prepared_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
-                business, id, step, request.channel(), buyer.language(), body, userId, db.now());
+        // The same reminder asked for again the same day is the one already prepared, not a copy:
+        // that is what lets someone leave "send today's reminders" halfway and come back to it
+        var earlier = db.sql("select id, body from reminders where business_id = ? and invoice_id = ? and step = ? "
+                        + "and channel = ? and sent_at is null and prepared_at >= ? order by id desc")
+                .params(business, id, step, request.channel(), today.atStartOfDay(Db.INDIA).toOffsetDateTime())
+                .query((rs, n) -> Map.entry(rs.getLong(1), rs.getString(2))).list();
+        long reminderId;
+        String body;
+        if (!earlier.isEmpty()) {
+            reminderId = earlier.get(0).getKey();
+            body = earlier.get(0).getValue();
+        } else {
+            body = ReminderTexts.write(new ReminderTexts.Facts(buyer.name(), seller, invoice.number(),
+                            invoice.balance(), invoice.dueDate(), "OVERDUE".equals(status), invoice.daysOverdue(today),
+                            invoice.reason(), invoice.lawApplies(), properties.publicUrl() + "/pay/" + invoice.payToken()),
+                    buyer.language(), properties.rules().confirmed());
+            reminderId = db.insert("insert into reminders (business_id, invoice_id, step, channel, language, body, "
+                            + "prepared_by, prepared_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
+                    business, id, step, request.channel(), buyer.language(), body, userId, db.now());
+        }
 
         String encoded = URLEncoder.encode(body, StandardCharsets.UTF_8).replace("+", "%20");
         String link = "WHATSAPP".equals(request.channel())

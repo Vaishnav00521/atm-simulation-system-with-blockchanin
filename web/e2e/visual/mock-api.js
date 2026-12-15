@@ -35,6 +35,31 @@ const buyers = [
   { id: 4, name: 'Khan Fabricators', phone: '9876500004', gstin: null, language: 'en', writtenAgreement: true, paymentDays: 30, noReminders: false },
 ];
 
+const settled = (invoiceId, number, daysLate, paidOn, total) => ({ invoiceId, number, dueDate: null, paidOn, daysLate, total });
+const noRecord = { paid: 0, rated: 0, late: 0, averageDaysLate: null, typicalDelayDays: null, recent: [] };
+const records = {
+  1: { paid: 4, rated: 4, late: 3, averageDaysLate: 18, typicalDelayDays: 14, recent: [
+    settled(9, 'INV-090', 22, '2026-11-20', 54000), settled(8, 'INV-081', 0, '2026-10-30', 31000),
+    settled(7, 'INV-070', 21, '2026-09-28', 77000), settled(6, 'INV-066', 11, '2026-08-19', 45000)] },
+  4: { paid: 3, rated: 3, late: 0, averageDaysLate: null, typicalDelayDays: 0, recent: [] },
+};
+for (const buyer of buyers) buyer.paymentRecord = records[buyer.id] ?? noRecord;
+
+// Weeks from the fixed day, 14 December 2026
+const weekly = [196500, 0, 41200, 0, 0, 98750, 0, 0, 0, 0, 0, 0];
+const forecast = {
+  estimate: true,
+  weeks: weekly.map((expected, i) => {
+    const start = new Date(Date.UTC(2026, 11, 14 + 7 * i));
+    const end = new Date(Date.UTC(2026, 11, 20 + 7 * i));
+    return {
+      start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10), expected,
+      withoutHistory: i === 5 ? 98750 : 0, invoices: expected > 0 ? 1 : 0,
+    };
+  }),
+  later: 0, laterInvoices: 0, notPlaced: 0, notPlacedInvoices: 0, total: 336450,
+};
+
 const dashboard = {
   owed: 336450,
   overdue: 196500,
@@ -49,6 +74,7 @@ const dashboard = {
     { ...invoices[1], step: 'OVERDUE_30' },
     { ...invoices[0], step: 'OVERDUE_15' },
   ],
+  features: { paymentRecord: true, forecast: true, reminderPass: true },
 };
 
 const detail = {
@@ -96,6 +122,7 @@ export async function mockApi(page) {
     '/api/businesses/invitations': [],
     '/api/businesses/1': business,
     '/api/businesses/1/dashboard': dashboard,
+    '/api/businesses/1/forecast': forecast,
     '/api/businesses/1/invoices': invoices,
     '/api/businesses/1/invoices/1': detail,
     '/api/businesses/1/buyers': buyers,

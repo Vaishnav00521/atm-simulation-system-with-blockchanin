@@ -224,6 +224,7 @@ class ApiTest {
                 new Call(p -> get(p), "/invoices", null, false),
                 new Call(p -> get(p), invoice, null, false),
                 new Call(p -> get(p), "/reminders/due", null, false),
+                new Call(p -> get(p), "/forecast", null, false),
                 new Call(p -> get(p), "/members", null, true),
                 new Call(p -> get(p), "/export", null, true),
                 new Call(p -> put(p), "", details, true),

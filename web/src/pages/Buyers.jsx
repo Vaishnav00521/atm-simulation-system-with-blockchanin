@@ -28,6 +28,31 @@ const summarise = (invoices) => {
   return byBuyer;
 };
 
+/** How this buyer has paid, in words, from the business's own invoices; none yet says so. */
+const PaymentRecord = ({ record }) => {
+  if (!record) return null;
+  if (record.paid === 0) return <p className="muted behaviour record">{t('noPaidYet')}</p>;
+  let line;
+  if (record.rated === 0) line = fill('paidNoDueDate', { n: record.paid });
+  else if (record.late === 0) line = fill('paidAlwaysOnTime', { n: record.paid });
+  else line = fill('paidLateOften', { late: record.late, rated: record.rated, days: record.averageDaysLate });
+  return (
+    <div className="behaviour record">
+      <p className="muted">{line}</p>
+      <ul className="chips" aria-label={t('lastPayments')}>
+        {record.recent.map((p) => {
+          const text = p.dueDate && p.daysLate > 0 ? fill('lateByDays', { n: p.daysLate }) : t('onTime');
+          return (
+            <li key={p.invoiceId} className={p.daysLate > 0 ? 'chip late' : 'chip'} title={`${p.number}: ${text}`}>
+              <span className="sr-only">{p.number}: </span>{p.daysLate > 0 ? `+${p.daysLate}` : '✓'}<span className="sr-only"> {text}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};
+
 export default function Buyers({ business }) {
   const path = `/api/businesses/${business.id}/buyers`;
   const { data, error: loadError, reload } = useLoad(path);
@@ -107,6 +132,7 @@ export default function Buyers({ business }) {
                   ) : invoices && <span className="badge PAID">{t('allPaid')}</span>}
                 </div>
                 {known?.latest > 0 && <p className="muted behaviour">{fill('longestLate', { n: known.latest })}</p>}
+                <PaymentRecord record={b.paymentRecord} />
               </Reveal>
             );
           })}

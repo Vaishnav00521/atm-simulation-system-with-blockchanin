@@ -2,6 +2,7 @@
 export {
   useAction, useChangeCount, useLoad, useMotionAllowed, useReveal, useRollOnce, useTilt, formValues, motionAllowed,
 } from './hooks';
+export { Bars } from './Bars';
 export {
   Badge, CodeInput, EmptyState, Errors, Field, LanguageButton, Loading, Notice, PageHeader, Reveal, RollingAmount,
   Select, Tilt, initials,

@@ -21,7 +21,7 @@ class SecretsTest {
         var environment = new MockEnvironment();
         environment.setActiveProfiles(profile);
         var otp = new AppProperties.Otp(pepper, expose, 500);
-        return new Secrets(new AppProperties(publicUrl, true, otp, null, sms, null), environment);
+        return new Secrets(new AppProperties(publicUrl, true, otp, null, sms, null, null), environment);
     }
 
     @Test

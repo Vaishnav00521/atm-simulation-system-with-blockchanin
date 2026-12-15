@@ -1,28 +1,9 @@
 import { Link } from 'react-router-dom';
 import { AlarmClock, BellRing, CalendarCheck, CalendarClock, FilePlus2, Hourglass, IndianRupee, UserPlus, Users } from 'lucide-react';
 import { date, money, t } from '../i18n';
-import { EmptyState, Loading, PageHeader, Reveal, RollingAmount, Tilt, initials, useLoad } from '../ui';
-
-/**
- * Bars for one series: each bar's length is its share of the largest, the amount printed at its
- * end. The list itself is the table view: every number is in the text.
- */
-const Bars = ({ rows }) => {
-  const largest = Math.max(...rows.map(([, amount]) => Number(amount)), 0);
-  return (
-    <ul className="bars">
-      {rows.map(([label, amount]) => (
-        <li key={label}>
-          <span className="bar-label">{label}</span>
-          <span className="bar-track" aria-hidden="true">
-            <span className="bar-fill" style={{ '--share': `${largest > 0 ? (Number(amount) / largest) * 100 : 0}%` }} />
-          </span>
-          <span className="bar-value">{money(amount)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-};
+import { Bars, EmptyState, Loading, PageHeader, Reveal, RollingAmount, Tilt, initials, useLoad } from '../ui';
+import Forecast from './Forecast';
+import ReminderPass from './ReminderPass';
 
 /** The next invoices to fall due, soonest first: at most five, and nothing when there are none. */
 function NextDue({ business }) {
@@ -54,7 +35,7 @@ function NextDue({ business }) {
 }
 
 export default function Home({ business }) {
-  const { data, error } = useLoad(`/api/businesses/${business.id}/dashboard`);
+  const { data, error, reload } = useLoad(`/api/businesses/${business.id}/dashboard`);
   if (!data) return <Loading error={error} rows={4} />;
   const overdue = Number(data.overdue) > 0;
   return (
@@ -85,6 +66,8 @@ export default function Home({ business }) {
           <span className="icon-badge" aria-hidden="true"><BellRing /></span>
         </div>
         {data.reminders.length === 0 ? <EmptyState icon={BellRing}><p>{t('nothingToSend')}</p></EmptyState> : (
+          <>
+          {data.features?.reminderPass && <ReminderPass business={business} reminders={data.reminders} onDone={reload} />}
           <ul className="list amounts">
             {data.reminders.map((r) => (
               <li key={r.id}>
@@ -99,10 +82,12 @@ export default function Home({ business }) {
               </li>
             ))}
           </ul>
+          </>
         )}
       </Reveal>
 
       <NextDue business={business} />
+      {data.features?.forecast && <Forecast business={business} />}
 
       <div className="grid-2">
         <Reveal as="section" className="card" delay={2}>

@@ -2,6 +2,7 @@ package app.cashflow.dashboard;
 
 import app.cashflow.business.Access;
 import app.cashflow.common.Db;
+import app.cashflow.config.AppProperties;
 import app.cashflow.invoice.Invoice;
 import app.cashflow.invoice.Invoices;
 import app.cashflow.reminder.ReminderController;
@@ -24,12 +25,15 @@ public class DashboardController {
     private final Access access;
     private final Invoices invoices;
     private final ReminderController reminders;
+    private final AppProperties properties;
 
-    public DashboardController(Db db, Access access, Invoices invoices, ReminderController reminders) {
+    public DashboardController(Db db, Access access, Invoices invoices, ReminderController reminders,
+                               AppProperties properties) {
         this.db = db;
         this.access = access;
         this.invoices = invoices;
         this.reminders = reminders;
+        this.properties = properties;
     }
 
     @GetMapping("/api/businesses/{business}/dashboard")
@@ -67,6 +71,9 @@ public class DashboardController {
                 .map(e -> Map.of("buyerName", e.getKey(), "balance", e.getValue()))
                 .toList();
         return Map.of("owed", owed, "overdue", overdue, "dueWithin7Days", dueSoon,
-                "ageing", ageing, "topBuyers", top, "reminders", reminders.dueReminders(business, all));
+                "ageing", ageing, "topBuyers", top, "reminders", reminders.dueReminders(business, all),
+                "features", Map.of("paymentRecord", properties.features().paymentRecord(),
+                        "forecast", properties.features().forecast(),
+                        "reminderPass", properties.features().reminderPass()));
     }
 }

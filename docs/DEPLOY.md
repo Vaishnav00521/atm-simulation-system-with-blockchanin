@@ -47,6 +47,17 @@ SMS_SUCCESS=
 
 Then `chmod 600 .env`.
 
+### Switches
+
+Three features that read your own records can each be turned off without a new release. They
+are on unless set to `false` in `.env`:
+
+```sh
+FEATURE_PAYMENT_RECORD=true   # how each buyer has paid, and reminders ordered by it
+FEATURE_FORECAST=true         # the 12-week estimate of money coming in
+FEATURE_REMINDER_PASS=true    # "Send today's reminders", one after another
+```
+
 ### The SMS settings
 
 The server makes one `POST` with a JSON body. `{mobile}` is replaced by `91` and the ten digits,

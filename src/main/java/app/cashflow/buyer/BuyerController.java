@@ -2,6 +2,8 @@ package app.cashflow.buyer;
 
 import app.cashflow.business.Access;
 import app.cashflow.common.Db;
+import app.cashflow.config.AppProperties;
+import app.cashflow.invoice.Invoices;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,17 +32,37 @@ public class BuyerController {
     private final Db db;
     private final Access access;
     private final Buyers buyers;
+    private final Invoices invoices;
+    private final PaymentRecords records;
+    private final AppProperties properties;
 
-    public BuyerController(Db db, Access access, Buyers buyers) {
+    public BuyerController(Db db, Access access, Buyers buyers, Invoices invoices, PaymentRecords records,
+                           AppProperties properties) {
         this.db = db;
         this.access = access;
         this.buyers = buyers;
+        this.invoices = invoices;
+        this.records = records;
+        this.properties = properties;
     }
 
     @GetMapping
     List<Map<String, Object>> list(@AuthenticationPrincipal Long userId, @PathVariable long business) {
         access.require(business, userId, Access.Role.VIEWER);
-        return db.sql(SELECT + " order by lower(name), id").params(business).query().listOfRows();
+        List<Map<String, Object>> rows = db.sql(SELECT + " order by lower(name), id").params(business)
+                .query().listOfRows();
+        if (!properties.features().paymentRecord()) {
+            return rows;
+        }
+        // Each buyer's own record, from this business's invoices only; a buyer with none says so
+        Map<Long, PaymentRecord> byBuyer = records.byBuyer(business, invoices.all(business));
+        List<Map<String, Object>> withRecords = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> copy = new LinkedHashMap<>(row);
+            copy.put("paymentRecord", byBuyer.getOrDefault(((Number) row.get("id")).longValue(), PaymentRecord.NONE));
+            withRecords.add(copy);
+        }
+        return withRecords;
     }
 
     @PostMapping

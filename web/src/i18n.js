@@ -213,7 +213,32 @@ const strings = {
   setUpLead: ['A few details, then you can add buyers and invoices.', 'कुछ जानकारी, फिर आप ग्राहक और इनवॉइस जोड़ सकते हैं।'],
   paidThanks: ['This invoice is paid. Thank you.', 'इस इनवॉइस का भुगतान हो गया है। धन्यवाद।'],
   amountDue: ['Amount to pay', 'देय राशि'],
+  forecastTitle: ['Money you can expect', 'आने वाला पैसा'],
+  forecastNote: ['An estimate for the next 12 weeks, from your own invoices and how each buyer has paid before. It is not a promise.', 'अगले 12 हफ़्तों का अनुमान, आपके अपने इनवॉइस और हर ग्राहक के पिछले भुगतान से। यह कोई वादा नहीं है।'],
+  forecastNoHistory: ['{amount} of it is from buyers with no payment history yet, placed on its due date', '{amount} ऐसे ग्राहकों का है जिनका भुगतान-इतिहास अभी नहीं है; देय तारीख पर रखा गया'],
+  forecastLater: ['Later than 12 weeks', '12 हफ़्ते के बाद'],
+  forecastOnHold: ['On hold, no due date yet', 'रुका हुआ, अभी देय तारीख नहीं'],
+  forecastNothing: ['Nothing is owed to you right now.', 'अभी आपका कुछ बकाया नहीं है।'],
+  paidLateOften: ['Paid late {late} of {rated} times, {days} days on average', '{rated} में से {late} बार देर से भुगतान, औसतन {days} दिन देर'],
+  paidAlwaysOnTime: ['Paid on time every time, {n} paid', 'हर बार समय पर भुगतान, {n} चुकाए'],
+  paidNoDueDate: ['{n} paid, none with a due date to compare', '{n} चुकाए, किसी की देय तारीख नहीं'],
+  noPaidYet: ['No invoice paid yet, so no record', 'अभी कोई इनवॉइस पूरा नहीं चुका, इसलिए कोई रिकॉर्ड नहीं'],
+  lastPayments: ['Last payments', 'पिछले भुगतान'],
+  onTime: ['On time', 'समय पर'],
+  lateByDays: ['{n} days late', '{n} दिन देर'],
+  passStart: ['Send today’s reminders', 'आज के रिमाइंडर भेजें'],
+  passStep: ['Reminder {i} of {n}', '{n} में से रिमाइंडर {i}'],
+  passSendBy: ['Send by', 'किससे भेजें'],
+  passSkip: ['Skip for now', 'अभी छोड़ें'],
+  passStop: ['Stop here', 'यहीं रोकें'],
+  passDone: ['All done. {sent} sent, {left} left for later.', 'सब पूरा। {sent} भेजे, {left} बाद के लिए छोड़े।'],
+  passTap: ['Your phone sends each message when you tap. Nothing is sent by this app.', 'हर संदेश आपके टैप करने पर आपका फ़ोन भेजता है। यह ऐप कुछ नहीं भेजता।'],
+  close: ['Close', 'बंद करें'],
 };
+
+/** A day and month, for a range such as 15 Dec – 21 Dec. */
+export const shortDate = (value) => new Intl.DateTimeFormat(getLanguage() === 'hi' ? 'hi-IN' : 'en-IN',
+  { day: 'numeric', month: 'short' }).format(new Date(`${value.slice(0, 10)}T00:00:00`));
 
 /** Replaces {name} placeholders: fill('openCount', { n: 3 }). */
 export const fill = (key, values) => Object.entries(values)

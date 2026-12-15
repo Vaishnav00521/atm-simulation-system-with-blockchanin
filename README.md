@@ -20,6 +20,16 @@ See [what is missing](#what-is-missing).
 - A payment page for the buyer with a UPI button and QR code.
 - A case file for each invoice that you print or save as PDF.
 - Dashboard: money owed, overdue, how late, who owes most, reminders to send today.
+- How each buyer has paid before ("paid late 3 of 4 times, 18 days on average"), from your own
+  invoices only. Today's reminders ask first those who most often pay late.
+- A 12-week estimate of money coming in, placing each open balance on its due date plus how late
+  that buyer usually pays. It says it is an estimate.
+- "Send today's reminders": each reminder in turn, with the button that opens WhatsApp or the
+  messages app and "I sent it". Faster, not automatic: every message still needs your tap, and
+  leaving halfway keeps what was marked sent.
+
+Each of the last three has a switch (`FEATURE_PAYMENT_RECORD`, `FEATURE_FORECAST`,
+`FEATURE_REMINDER_PASS`, all on unless set to `false`), described in [docs/DEPLOY.md](docs/DEPLOY.md).
 - Download all your business data.
 
 ## Look and feel

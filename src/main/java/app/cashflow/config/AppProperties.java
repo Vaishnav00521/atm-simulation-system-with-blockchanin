@@ -14,7 +14,8 @@ public record AppProperties(
         @DefaultValue Otp otp,
         @DefaultValue Rules rules,
         @DefaultValue Sms sms,
-        @DefaultValue Limits limits) {
+        @DefaultValue Limits limits,
+        @DefaultValue Features features) {
 
     /** @param dailyLimit codes a day for everyone together, which caps the SMS bill */
     public record Otp(@DefaultValue("") String pepper, @DefaultValue("false") boolean expose,
@@ -26,6 +27,16 @@ public record AppProperties(
      * @param body    JSON with {mobile} (91 and ten digits) and {code} to be filled in
      * @param success text the provider's answer must contain; empty accepts any 2xx answer
      */
+    /**
+     * Switches for features that read the owner's records. Each can be turned off without a release.
+     *
+     * @param paymentRecord how each buyer has paid, and reminders ordered by it
+     * @param forecast      the 12-week estimate of money coming in
+     * @param reminderPass  "send today's reminders" one after another
+     */
+    public record Features(@DefaultValue("true") boolean paymentRecord, @DefaultValue("true") boolean forecast,
+                           @DefaultValue("true") boolean reminderPass) {}
+
     /** Requests a minute, unless the name says a day. See RequestLimits. */
     public record Limits(@DefaultValue("300") int perIp, @DefaultValue("30") int publicPerIp,
                          @DefaultValue("30") int authPerIp, @DefaultValue("240") int perUser,
