@@ -171,6 +171,12 @@ public class PaymentService {
         if (recipient != null) {
             events.publishEvent(new LedgerChanged(recipient.getUsername(), tx.getType(), tx.getStatus()));
         }
+        // Listeners run before the commit, in this transaction: what they write stands or falls with the payment
+        events.publishEvent(new PaymentCompleted(tx.getId(), command.type(), amount, tx.getCurrency(), tx.getCreatedAt(),
+                payer == null ? null : payer.getId(), payer == null ? null : payer.getUsername(),
+                payer == null ? null : sides.get(0).balanceAfter(),
+                payee == null ? null : payee.getId(), payee == null ? null : payee.getUsername(),
+                payee == null ? null : sides.get(1).balanceAfter()));
         // Last, because it holds a lock that every other payment needs
         ledger.post(tx, sides);
 

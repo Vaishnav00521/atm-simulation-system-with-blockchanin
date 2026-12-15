@@ -1,5 +1,6 @@
 package com.global.atm_blockchain.realtime;
 
+import com.global.atm_blockchain.integration.IntegrationChanged;
 import com.global.atm_blockchain.notice.Notices;
 import com.global.atm_blockchain.payment.LedgerChanged;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -31,5 +32,12 @@ public class LiveUpdates {
     public void noticeAdded(Notices.Added added) {
         messaging.convertAndSendToUser(added.username(), WebSocketConfig.USER_EVENTS,
                 Map.of("type", "NOTICE", "status", "NEW"));
+    }
+
+    /** A link changed or an event moved on: the screen asks the API what it now shows. No amounts here. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void integrationChanged(IntegrationChanged change) {
+        messaging.convertAndSendToUser(change.username(), WebSocketConfig.USER_EVENTS,
+                Map.of("type", "INTEGRATION", "status", change.status()));
     }
 }

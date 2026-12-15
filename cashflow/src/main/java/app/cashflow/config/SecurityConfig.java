@@ -1,6 +1,7 @@
 package app.cashflow.config;
 
 import app.cashflow.auth.AuthService;
+import app.cashflow.bank.ServiceAuthFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,9 +51,15 @@ public class SecurityConfig {
                         csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth/**", "/api/public/**", "/api/health", "/error").permitAll()
+                        .requestMatchers("/api/auth/**", "/api/public/**", "/api/health", "/api/v1/health", "/error")
+                        .permitAll()
+                        // Only a call signed by the Demo Bank gets this role (ServiceAuthFilter)
+                        .requestMatchers("/api/v1/service/**").hasRole(ServiceAuthFilter.ROLE)
                         .anyRequest().authenticated())
                 .addFilterBefore(bearer, UsernamePasswordAuthenticationFilter.class)
+                // A service call is let in by its signature; a person's token is never read on it
+                .addFilterBefore(new ServiceAuthFilter(properties.integration()),
+                        UsernamePasswordAuthenticationFilter.class)
                 // After the bearer filter, so that signed-in people are counted as people
                 .addFilterAfter(new RequestLimits(properties.limits()), UsernamePasswordAuthenticationFilter.class)
                 .build();

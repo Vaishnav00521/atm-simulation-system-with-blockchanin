@@ -123,6 +123,12 @@ All are environment variables. With the `local` profile the API also reads `.env
 | `CONTROLS_NOTICES` | `true` | Notices, the note a day before a scheduled payment, and skipping one run |
 | `CONTROLS_INSIGHTS` | `true` | The monthly summary, and offers to turn repeating payments into schedules |
 | `CONTROLS_LISA_EXPLAINS` | `true` | Lisa's answers on limits and the month, and the extra figures she is given |
+| `INTEGRATION_ENABLED` | `false` | The link to the Cashflow Platform ([INTEGRATION.md](INTEGRATION.md)). Off, its endpoints are 404 and nothing is queued |
+| `CASHFLOW_SERVICE_URL` | empty | Address of the Cashflow API. `https` in production |
+| `BANK_TO_CASHFLOW_SECRET` | empty | Signs what the bank sends. Base64 of at least 32 random bytes; the same value as in the Cashflow Platform |
+| `CASHFLOW_TO_BANK_SECRET`, `CASHFLOW_TO_BANK_SECRET_PREVIOUS` | empty | Checks what the Cashflow Platform sends; the old value while changing it |
+| `INTEGRATION_MAX_ATTEMPTS` | `8` | Tries before an event moves to the dead letters |
+| `INTEGRATION_RECONCILE_CRON` | `0 0 2 * * *` | When yesterday is compared with the Cashflow Platform, India time |
 | `VAULT_KEY_VERSION`, `VAULT_AES_KEY_PREVIOUS` | `1`, empty | For changing the key |
 | `PORT` | `8081` | API port |
 | `MAX_CONNECTIONS` | `10000` | Open connections; a signed-in person uses about two |

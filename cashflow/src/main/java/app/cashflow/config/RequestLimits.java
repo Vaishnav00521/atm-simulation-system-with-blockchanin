@@ -57,6 +57,10 @@ class RequestLimits extends OncePerRequestFilter {
         // Decoded, so that an encoded letter does not move a request past its limit
         String path = paths.getPathWithinApplication(request);
         String ip = Addresses.network(request.getRemoteAddr());
+        // The bank signs its calls and has a bucket of its own: a burst of events is not one visitor
+        if (path.startsWith("/api/v1/service/")) {
+            return take("service|" + ip, limits.servicePerIp(), MINUTE);
+        }
         if (!take("ip|" + ip, limits.perIp(), MINUTE)) {
             return false;
         }

@@ -50,6 +50,11 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         String account = principal == null ? null : principal.getName().toLowerCase(Locale.ROOT);
         boolean post = "POST".equals(request.getMethod());
 
+        // The other service signs its calls; it has a bucket of its own, so a burst of events is not
+        // counted as one visitor and does not use up anything a person needs
+        if (path.startsWith("/api/v1/service/")) {
+            return take(response, "service|" + ip, allowed.servicePerIp(), MINUTE, path);
+        }
         if (path.startsWith("/api/auth/login")) {
             return take(response, "credentials|" + ip, allowed.credentialsPerIp(), MINUTE, path);
         }

@@ -3,6 +3,8 @@ package com.global.atm_blockchain.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.global.atm_blockchain.common.Problems;
 import com.global.atm_blockchain.config.properties.AppProperties;
+import com.global.atm_blockchain.config.properties.IntegrationProperties;
+import com.global.atm_blockchain.integration.ServiceAuthFilter;
 import org.springframework.http.HttpStatus;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,11 +29,14 @@ public class SecurityConfig {
     private final JwtFilter jwtFilter;
     private final List<String> allowedOrigins;
     private final ObjectMapper objectMapper;
+    private final IntegrationProperties integration;
 
-    public SecurityConfig(JwtFilter jwtFilter, AppProperties properties, ObjectMapper objectMapper) {
+    public SecurityConfig(JwtFilter jwtFilter, AppProperties properties, ObjectMapper objectMapper,
+                          IntegrationProperties integration) {
         this.jwtFilter = jwtFilter;
         this.allowedOrigins = properties.cors().allowedOrigins();
         this.objectMapper = objectMapper;
+        this.integration = integration;
     }
 
     @Bean
@@ -63,7 +68,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Everything needs a login unless it is listed here
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/api/config", "/ws").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/api/config", "/ws", "/api/v1/health").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register",
                                 "/api/auth/login",
@@ -73,6 +78,8 @@ public class SecurityConfig {
                                 "/api/auth/webauthn/authenticate/start",
                                 "/api/auth/webauthn/authenticate/finish").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Only a call signed by the Cashflow Platform gets this role (ServiceAuthFilter)
+                        .requestMatchers("/api/v1/service/**").hasRole(ServiceAuthFilter.ROLE)
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
@@ -85,6 +92,8 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
+        // Before the token filter: a service call is let in by its signature, and a person's token is never read on it
+        http.addFilterBefore(new ServiceAuthFilter(integration, objectMapper), UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

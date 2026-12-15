@@ -71,6 +71,34 @@ factor can sign in but cannot pay out.
   removed, capped at 80 characters, and the model is told they are data, not instructions. She has
   no tools and cannot move money.
 
+## Connecting to the Cashflow Platform
+
+The design is [INTEGRATION.md](INTEGRATION.md); this is what it asks of security.
+
+- **Consent.** Making a link needs a security approval (the same kind as freezing and limits), because
+  it starts sharing data. What is shared is chosen by the person: `TRANSACTIONS` (kind, amount, time) and,
+  separately, `BALANCE`. Nothing else is ever sent: no other party's name, no reference or note, no
+  receipt, nothing from the audit log. The receiving side refuses an event with any field outside that
+  list, and refuses a balance the person did not agree to share.
+- **The linking code** is 8 characters from an alphabet without look-alikes, valid once for ten minutes,
+  stored only as a hash and returned once. A wrong, used or expired code all answer the same 404, and
+  the endpoint is signed and rate limited.
+- **Service calls are signed, never carry a person's token.** HMAC-SHA256 over method, path, sorted
+  query, timestamp and the body's hash; one secret per direction; a timestamp more than 300 seconds off
+  is refused; the comparison takes the same time whatever differs; every failure gets the same 401 with
+  no hint; the previous secret is accepted while one is being changed. `/api/v1/service/**` is not
+  forwarded by the gateway. A person's token on those paths is not read at all.
+- **Secrets** are base64 of at least 32 random bytes, only in the environment (`.env.example` lists the
+  names, never values), never in a log, error or URL. In production the other service must be reached
+  over HTTPS or the bank does not start.
+- **Atomic and idempotent.** The event is written in the payment's own transaction, so a refused
+  payment leaves no event and an event cannot exist without its payment. The receiver stores an event
+  once by its id; a second delivery is a harmless `200 duplicate`.
+- **Logs** carry event id, link id, kind, attempt and a short reason, and the trace id that follows an
+  event through both services. They never carry amounts, names, balances, codes, secrets or signatures.
+- **It can be switched off** (`INTEGRATION_ENABLED=false`): the endpoints are 404 and nothing is queued;
+  links already made are kept. Switching off can never expose more.
+
 ## Authorisation
 
 | Access | Who |

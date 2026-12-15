@@ -156,6 +156,32 @@ What the account will do or did, for the person: `id`, `user_id`, `kind` (`UPCOM
 `RUN_SKIPPED`, `RUN_FAILED`, `SCHEDULE_OFF`, `LIMIT_CHANGED`), `detail`, `schedule_id`,
 `created_at`, `read_at`. Written by the application, never edited: only `read_at` can change.
 
+### `integration_links`
+A person's link to a business in the Cashflow Platform (migration `V5`). `id` (uuid), `user_id`,
+`state` (`PENDING`, `CONNECTED`, `PAUSED`, `ERROR`, `DISCONNECTED`; "syncing" is worked out from the
+queue, not stored), `scopes` (`TRANSACTIONS`, optionally `BALANCE`), `consent_version`, `consented_at`,
+`code_hash` and `code_expires_at` (only the hash of the one-time code, cleared once it is used),
+`cashflow_business_id`, `connected_at`, `paused_at`, `last_sync_at`, `problem` (in words),
+`next_sequence`. One link per person that is not disconnected (a unique index).
+
+### `integration_outbox` (events are never changed)
+A completed transaction waiting to be sent: `event_id` (uuid), `link_id`, `sequence`,
+`source_transaction_id`, `kind` (`DEPOSIT`, `WITHDRAWAL`, `TRANSFER_OUT`, `TRANSFER_IN`), `amount`,
+`currency`, `balance_after` (only if the person shared it), `occurred_at`, `trace_id`, and how delivery
+is going: `status` (`PENDING`, `DELIVERED`, `DEAD`, `DROPPED`), `attempts`, `next_attempt_at`,
+`last_error`, `delivered_at`. Written in the same transaction as the payment. Unique on
+`(link_id, source_transaction_id, kind)` and on `(link_id, sequence)`. It holds no name, note or
+counterparty.
+
+### `integration_dead_letter`
+An event that could not be delivered: `event_id`, `reason` (in words, no amounts), `attempts`,
+`died_at`, `retried_at`.
+
+### `integration_reconciliation`
+The daily comparison, one row per link and day checked: `link_id`, `day`, what the bank holds
+(`bank_count`, `bank_in`, `bank_out`) and what the Cashflow Platform reports (`their_*`, empty if it
+did not answer), `ok`, `note`, `checked_at`.
+
 ### `known_devices`
 `id`, `user_id`, `device_hash`, `user_agent`, `first_seen_at`, `last_seen_at`.
 Unique on `(user_id, device_hash)`.
@@ -177,6 +203,10 @@ Unique on `(user_id, device_hash)`.
 | `fraud_alerts` | yes | yes | `acknowledged_at` | |
 | `account_controls` | yes | yes | yes | |
 | `notices` | yes | yes | `read_at` | |
+| `integration_links` | yes | yes | yes | |
+| `integration_outbox` | yes | yes | `status`, `attempts`, `next_attempt_at`, `last_error`, `delivered_at` | |
+| `integration_dead_letter` | yes | yes | `retried_at` | |
+| `integration_reconciliation` | yes | yes | | |
 | `refresh_tokens`, `passkeys`, `totp_recovery_codes`, `known_devices` | yes | yes | yes | yes |
 
 ## The ledger hash

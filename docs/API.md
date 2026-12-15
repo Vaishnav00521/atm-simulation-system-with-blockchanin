@@ -212,6 +212,29 @@ a security approval and waits 24 hours (`pendingAt`); a notice says so. The limi
 the lower of the bank's and your own. These endpoints are 404 while their switch is off
 (`freeze`, `ownLimits`), except unfreezing, which is always possible.
 
+## Connection to the Cashflow Platform
+
+Off unless `INTEGRATION_ENABLED=true`; while off every endpoint here answers 404 and nothing is queued.
+The full contract is [openapi/integration-v1.yaml](openapi/integration-v1.yaml) and the design is
+[INTEGRATION.md](INTEGRATION.md). Who the person is comes from the token only.
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `GET /api/v1/integration/links` | | The person's links, with state, last sync and counts |
+| `POST /api/v1/integration/links` | `{scopes, consentVersion}`, `X-Approval` for a security change | 201 `{linkId, code, expiresAt}`; the code is shown once |
+| `GET /api/v1/integration/links/{id}` | | One link |
+| `PATCH /api/v1/integration/links/{id}` | `{paused}` | The link. Paused links still record events and send them on resume |
+| `DELETE /api/v1/integration/links/{id}` | | 204. Ends it, drops what was waiting, tells the other side |
+| `GET /api/v1/integration/events` | `linkId`, `status` (`DELIVERED`, `RETRYING`, `FAILED`), `page`, `size` | The history, newest first |
+| `POST /api/v1/integration/events/{id}/retry` | | 202. Only a failed event; its tries start again |
+| `GET /api/v1/integration/summary` | `linkId`, `from`, `to`, `bucket` | Money in and out as the Cashflow Platform holds it |
+| `GET /api/v1/health` | | `{status, database, integration}`; open to anyone |
+
+`POST /api/v1/service/links/redeem` and `POST /api/v1/service/links/{id}/disconnect` are for the
+Cashflow Platform only: a call with no valid signature gets 401 whatever its token (see
+[SECURITY.md](SECURITY.md#connecting-to-the-cashflow-platform)). They are not reachable through the
+gateway. Another person's link or event is 404, as a missing one is.
+
 ## Downloads
 
 | Method and path | File |
@@ -241,7 +264,10 @@ STOMP over `/ws`.
 
 1. `CONNECT` with the header `Authorization: Bearer <token>`.
 2. Subscribe to `/user/queue/events`. No other destination is allowed, and clients cannot send.
-3. Messages are `{type, status}`; read the new figures over the REST API.
+3. Messages are `{type, status}`; read the new figures over the REST API. `type` is a transaction type,
+   `NOTICE`, or `INTEGRATION` (a link or an event changed: `status` is `QUEUED`, `DELIVERED`, `RETRYING`,
+   `FAILED`, `PAUSED`, `RESUMED`, `CONNECTED`, `DISCONNECTED`, `RECONCILED` or `MISMATCH`). No message
+   ever carries an amount.
 
 Heartbeats every 25 seconds; at most 10 connections per user.
 
@@ -256,6 +282,7 @@ Heartbeats every 25 seconds; at most 10 connections per user.
 | Payments, schedules, assistant: per address / per account | 30 / 20 a minute | `APP_RATELIMIT_PAYMENTSPERIP`, `APP_RATELIMIT_PAYMENTSPERACCOUNT` |
 | Other requests: per address / per account | 120 / 120 a minute | `APP_RATELIMIT_REQUESTSPERIP`, `APP_RATELIMIT_REQUESTSPERACCOUNT` |
 | Codes and password checks: per address / per account | 20 / 10 a minute | `APP_RATELIMIT_OTPPERIP`, `APP_RATELIMIT_OTPPERACCOUNT` |
+| The Cashflow Platform's signed calls, per address (a bucket of its own) | 600/min | `APP_RATELIMIT_SERVICEPERIP` |
 | Failed sign-ins, per account | 10 in 15 min | |
 | Code attempts, per account | 5 in 5 min | |
 | Registrations: per address / total | 20 / 500 a day | `APP_RATELIMIT_REGISTRATIONSPERIPPERDAY`, `APP_RATELIMIT_REGISTRATIONSPERDAY` |

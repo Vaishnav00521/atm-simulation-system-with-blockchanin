@@ -40,6 +40,7 @@ class AccessRulesTest {
     private static final Set<String> PUBLIC = Set.of(
             "GET /",
             "GET /api/config",
+            "GET /api/v1/health",
             "POST /api/auth/register",
             "POST /api/auth/login",
             "POST /api/auth/precheck",
@@ -47,6 +48,15 @@ class AccessRulesTest {
             "POST /api/auth/logout",
             "POST /api/auth/webauthn/authenticate/start",
             "POST /api/auth/webauthn/authenticate/finish");
+
+    /**
+     * Opened by the other service's signature, not by a person's login (see ServiceAuthFilter). Without
+     * a signature each is refused: 401, or 404 or 503 while the connection is off or not set up, which it
+     * is here. IntegrationFlowTest shows the signed and unsigned behaviour with it switched on.
+     */
+    private static final Set<String> SIGNED = Set.of(
+            "POST /api/v1/service/links/redeem",
+            "POST /api/v1/service/links/{linkId}/disconnect");
 
     private static final String LOGIN_REQUIRED = "Please log in.";
 
@@ -72,11 +82,21 @@ class AccessRulesTest {
                             .forEach(path -> endpoints.add(method + " " + path)));
         }
         assertTrue(endpoints.containsAll(PUBLIC), "PUBLIC lists an endpoint that does not exist: " + endpoints);
+        assertTrue(endpoints.containsAll(SIGNED), "SIGNED lists an endpoint that does not exist: " + endpoints);
+        // Every endpoint under the service prefix must be listed, so that a new one cannot go unchecked
+        Set<String> underServicePrefix = new TreeSet<>();
+        endpoints.stream().filter(endpoint -> endpoint.contains(" /api/v1/service/")).forEach(underServicePrefix::add);
+        assertEquals(new TreeSet<>(SIGNED), underServicePrefix, "an endpoint under /api/v1/service/ is not in SIGNED");
 
         List<org.junit.jupiter.api.function.Executable> checks = new ArrayList<>();
         for (String endpoint : endpoints) {
             String[] parts = endpoint.split(" ");
             MockHttpServletResponse response = send(HttpMethod.valueOf(parts[0]), parts[1].replaceAll("\\{[^}]+}", "1"));
+            if (SIGNED.contains(endpoint)) {
+                checks.add(() -> assertTrue(Set.of(401, 404, 503).contains(response.getStatus()),
+                        endpoint + " answered " + response.getStatus() + " to a call with no signature"));
+                continue;
+            }
             boolean refused = LOGIN_REQUIRED.equals(message(response));
             checks.add(() -> assertEquals(!PUBLIC.contains(endpoint), refused,
                     endpoint + " answered " + response.getStatus()));

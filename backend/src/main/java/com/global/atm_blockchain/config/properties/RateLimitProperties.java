@@ -22,4 +22,6 @@ public record RateLimitProperties(
         @DefaultValue("1000") int aiPerDay,
         @DefaultValue("10") int exportsPerAccount,
         @DefaultValue("20") int otpPerIp,
-        @DefaultValue("10") int otpPerAccount) {}
+        @DefaultValue("10") int otpPerAccount,
+        // The other service, from one address, many events at a time
+        @DefaultValue("600") int servicePerIp) {}
