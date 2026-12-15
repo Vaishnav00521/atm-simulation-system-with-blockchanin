@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connection screens: two directions (preview)</title>
+<style>
+  /* Colours are the ones the two apps already use: Noir Aurum (bank) and Ivory Emerald (Dueflow). */
+  :root {
+    --noir: #08080b; --noir1: #111116; --noir2: #18181f; --ivory: #f3eee3; --ivory2: #a8a296;
+    --gold: #d8b76e; --gold-deep: #b48d3e; --jade: #43b98f; --garnet: #f0646a; --ochre: #f0ae45;
+    --paper: #f7f3ea; --paper-line: #e6dfd0; --ink: #1b201c; --emerald: #0c5c45; --carmine: #b42318;
+    --line: rgba(255,255,255,.1); --out: cubic-bezier(.22,1,.36,1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #050507; color: var(--ivory); font: 15px/1.5 Inter, system-ui, sans-serif; }
+  header.top { padding: 28px 24px 12px; max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 26px/1.2 Georgia, serif; margin: 0 0 6px; }
+  p.lead { margin: 0; color: var(--ivory2); max-width: 70ch; }
+  .tabs { display: flex; gap: 8px; max-width: 1100px; margin: 12px auto 0; padding: 0 24px; flex-wrap: wrap; }
+  .tabs button { background: var(--noir2); color: var(--ivory); border: 1px solid var(--line); padding: 10px 16px;
+    border-radius: 999px; font: inherit; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--gold); color: #14110a; border-color: var(--gold); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px 24px 56px; }
+  .direction[hidden] { display: none; }
+  .about { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 8px 0 16px;
+    color: var(--ivory2); font-size: 14px; }
+  .about b { color: var(--ivory); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+  .controls button, .controls label { background: var(--noir2); color: var(--ivory); border: 1px solid var(--line);
+    padding: 8px 14px; border-radius: 10px; font: inherit; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+  .controls button:hover { border-color: var(--gold); }
+  .stage { border: 1px solid var(--line); border-radius: 20px; overflow: hidden; position: relative; }
+  .masked .amt { filter: blur(6px); }
+  .amt { transition: filter .2s; }
+  .sr { position: absolute; left: -9999px; }
+
+  /* ---------- A: the pipeline (dark, native to the bank app) ---------- */
+  .a { background: radial-gradient(900px 400px at 50% 0, #17151a 0, var(--noir) 70%); padding: 28px 24px 20px; }
+  .a .row { display: grid; grid-template-columns: 150px 1fr 150px; align-items: center; gap: 0; min-height: 190px; }
+  .a .node { text-align: center; }
+  .a .ring { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 10px; display: grid; place-items: center;
+    border: 2px solid var(--gold); box-shadow: 0 0 0 6px rgba(216,183,110,.08), 0 0 30px rgba(216,183,110,.15);
+    font: 600 13px Georgia, serif; letter-spacing: .08em; }
+  .a .node.cf .ring { border-color: #3fae8c; color: #7fe0bf; box-shadow: 0 0 0 6px rgba(63,174,140,.08), 0 0 30px rgba(63,174,140,.15); }
+  .a .node small { color: var(--ivory2); display: block; }
+  .a .pipe { position: relative; height: 2px; background: linear-gradient(90deg, var(--gold), #3fae8c); opacity: .6; }
+  .a .pipe::before, .a .pipe::after { content: ""; position: absolute; top: -5px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--noir); border: 2px solid var(--gold); }
+  .a .pipe::before { left: -6px; } .a .pipe::after { right: -6px; border-color: #3fae8c; }
+  .a .pipe.down { background: repeating-linear-gradient(90deg, var(--ochre) 0 8px, transparent 8px 16px); opacity: .8; }
+  .a .coin { position: absolute; top: -13px; left: 0; padding: 3px 9px; border-radius: 999px; background: var(--gold); color: #14110a;
+    font: 600 12px Inter, sans-serif; white-space: nowrap; animation: fly 2.2s var(--out) forwards; }
+  .a .coin.in { background: var(--jade); }
+  .a .coin.stuck { background: var(--ochre); animation: stall 1.4s var(--out) forwards; }
+  .a .coin.dead { background: var(--garnet); animation: stall 1.2s var(--out) forwards, drop 1s 1.2s ease-in forwards; }
+  @keyframes fly { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 90% { opacity: 1; } 100% { left: calc(100% - 70px); opacity: 0; } }
+  @keyframes stall { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 100% { left: 55%; opacity: 1; } }
+  @keyframes drop { to { top: 60px; opacity: 0; } }
+  .a .pulse { animation: pulse .9s var(--out); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(63,174,140,.7); } 100% { box-shadow: 0 0 0 28px rgba(63,174,140,0); } }
+  .a .tape { margin-top: 18px; border-top: 1px solid var(--line); }
+  .a .tape li { display: grid; grid-template-columns: 90px 1fr auto; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line); list-style: none; }
+  .a ul { margin: 0; padding: 0; }
+  .chip { display: inline-block; white-space: nowrap; align-self: center; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; width: fit-content; }
+  .chip.ok { background: rgba(67,185,143,.15); color: var(--jade); }
+  .chip.wait { background: rgba(240,174,69,.15); color: var(--ochre); }
+  .chip.bad { background: rgba(240,100,106,.15); color: var(--garnet); }
+
+  /* ---------- B: two ledgers (the two apps' own looks, side by side) ---------- */
+  .b { display: grid; grid-template-columns: 1fr 1fr; min-height: 340px; position: relative; }
+  .b .left { background: var(--noir1); padding: 24px; }
+  .b .right { background: var(--paper); color: var(--ink); padding: 24px; }
+  .b h3 { margin: 0 0 2px; font: 600 18px Georgia, serif; }
+  .b .left h3 { color: var(--gold); } .b .right h3 { color: var(--emerald); }
+  .b small { opacity: .7; }
+  .b .seam { position: absolute; left: 50%; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--gold-deep); z-index: 2; }
+  .b .seam.down { border-left-color: var(--ochre); }
+  .b .slip { position: absolute; z-index: 3; left: 12%; top: 120px; background: var(--ivory); color: #14110a; border-radius: 8px;
+    padding: 8px 12px; font: 600 13px Inter, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: cross 2.4s var(--out) forwards; border-left: 4px solid var(--gold); }
+  .b .slip.stuck { animation: wait 1.2s var(--out) forwards; border-left-color: var(--ochre); }
+  .b .slip.dead { animation: wait 1s var(--out) forwards, crumple .8s 1s ease-in forwards; border-left-color: var(--carmine); }
+  @keyframes cross { 0% { left: 12%; opacity: 0; transform: rotate(-3deg); } 15% { opacity: 1; } 55% { left: 44%; transform: rotate(1deg); }
+    100% { left: 66%; opacity: 0; transform: rotate(0); } }
+  @keyframes wait { 0% { left: 12%; opacity: 0; } 30% { opacity: 1; } 100% { left: 41%; opacity: 1; } }
+  @keyframes crumple { to { transform: translateY(70px) rotate(8deg); opacity: 0; } }
+  .b table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  .b td, .b th { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--paper-line); }
+  .b .left td, .b .left th { border-color: var(--line); }
+  .b tr.new { animation: settle .8s var(--out); } @keyframes settle { from { background: #d9efe5; transform: translateY(-8px); opacity: 0; } to { background: transparent; } }
+  .b .right .chip.ok { background: #d9efe5; color: var(--emerald); }
+  .b .right .chip.bad { background: #fde7e4; color: var(--carmine); }
+
+  .legend { color: var(--ivory2); font-size: 13px; margin-top: 12px; }
+  @media (max-width: 720px) {
+    .a .row { grid-template-columns: 1fr; gap: 14px; } .a .pipe { height: 70px; width: 2px; margin: 0 auto; }
+    .a .coin { display: none; }
+    .b { grid-template-columns: 1fr; } .b .seam { display: none; } .b .slip { display: none; }
+  }
+  /* The motion is decoration: with reduced motion, nothing travels, the result just appears */
+  @media (prefers-reduced-motion: reduce) {
+    .a .coin, .b .slip, .a .pulse, .b tr.new { animation: none !important; }
+    .a .coin, .b .slip { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>The connection screens: two directions</h1>
+  <p class="lead">Both show the same thing: a payment in the Demo Bank turning up in Dueflow, and what happens when it cannot.
+  Try the buttons. Everything here is made up: no real money, no real data.</p>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Direction">
+  <button role="tab" id="t-a" aria-selected="true" aria-controls="dir-a">A · The Pipeline</button>
+  <button role="tab" id="t-b" aria-selected="false" aria-controls="dir-b">B · Two Ledgers</button>
+</div>
+
+<main>
+  <div class="controls" aria-label="Try it">
+    <button id="send">Make a payment</button>
+    <button id="down" aria-pressed="false">Dueflow is down: off</button>
+    <button id="fail">Make an event fail for good</button>
+    <label><input type="checkbox" id="shield"> Privacy shield (hide amounts)</label>
+  </div>
+  <p class="sr" aria-live="polite" id="live"></p>
+
+  <!-- ---------------- A ---------------- -->
+  <section class="direction" id="dir-a" role="tabpanel" aria-labelledby="t-a">
+    <div class="about">
+      <span><b>Idea.</b> One calm line from the bank to Dueflow. Each payment is a small coin that travels it.</span>
+      <span><b>Look.</b> Stays inside the bank app's Noir Aurum: near-black, gold, and Dueflow's emerald at the far end.</span>
+      <span><b>Motion.</b> Coin flies; the Dueflow ring pulses on arrival; a stuck coin turns amber and waits on a dashed line; a failed one turns garnet and drops.</span>
+      <span><b>Best for.</b> Reading at a glance. The one screen everyone remembers.</span>
+    </div>
+    <div class="stage a" id="stage-a">
+      <div class="row">
+        <div class="node bank"><div class="ring">BANK</div><b>Demo Bank</b><small>Your account</small></div>
+        <div class="pipe" id="pipe"></div>
+        <div class="node cf"><div class="ring" id="cf-ring">DUEFLOW</div><b>Dueflow</b><small id="cf-state">Connected</small></div>
+      </div>
+      <ul class="tape" id="tape-a" aria-label="Recent events"></ul>
+    </div>
+  </section>
+
+  <!-- ---------------- B ---------------- -->
+  <section class="direction" id="dir-b" role="tabpanel" aria-labelledby="t-b" hidden>
+    <div class="about">
+      <span><b>Idea.</b> Two ledgers side by side: your bank's on its dark page, Dueflow's on its ivory one. A slip crosses the seam between them.</span>
+      <span><b>Look.</b> Both apps' own styles meet in one screen, which says "two products, one link" with no extra metaphor.</span>
+      <span><b>Motion.</b> The slip crosses and settles as a new row in Dueflow's ledger; if Dueflow is away it waits at the seam; a failed one crumples with a red edge.</span>
+      <span><b>Best for.</b> Showing what each side holds, and that they agree.</span>
+    </div>
+    <div class="stage b" id="stage-b">
+      <div class="left"><h3>Demo Bank</h3><small>What you did</small>
+        <table><thead><tr><th>Kind</th><th>Amount</th></tr></thead><tbody id="rows-bank"></tbody></table></div>
+      <div class="seam" id="seam"></div>
+      <div class="right"><h3>Dueflow</h3><small id="b-state">What arrived</small>
+        <table><thead><tr><th>Kind</th><th>Amount</th><th>State</th></tr></thead><tbody id="rows-cf"></tbody></table></div>
+    </div>
+  </section>
+  <p class="legend">Both: tabs and buttons work from the keyboard, amounts blur under the privacy shield, and with
+  "reduce motion" on in your system nothing travels; the result just appears. Colours are the two apps' own.</p>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let down = false, n = 0;
+  const kinds = [['Deposit', '₹ 12,500.00'], ['Withdrawal', '₹ 3,200.00'], ['Transfer out', '₹ 800.00'], ['Deposit', '₹ 45,000.00']];
+  const say = (text) => { $('live').textContent = text; };
+  const row = (a, st) => `<tr class="new"><td>${a[0]}</td><td class="amt">${a[1]}</td>${st ? `<td><span class="chip ${st[0]}">${st[1]}</span></td>` : ''}</tr>`;
+  const tape = (a, cls, label, id) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${a[0]}</span><span class="amt">${a[1]}</span><span class="chip ${cls}" id="${id}">${label}</span>`;
+    $('tape-a').prepend(li); while ($('tape-a').children.length > 5) $('tape-a').lastChild.remove();
+    return li;
+  };
+
+  function send(forceFail) {
+    const a = kinds[n++ % kinds.length], id = 'e' + n;
+    // A
+    const coin = document.createElement('div'); coin.className = 'coin' + (a[0] === 'Deposit' ? ' in' : '');
+    coin.textContent = a[0]; $('pipe').append(coin);
+    // B
+    const slip = document.createElement('div'); slip.className = 'slip'; slip.innerHTML = `${a[0]} <span class="amt">${a[1]}</span>`;
+    $('stage-b').append(slip);
+    $('rows-bank').insertAdjacentHTML('afterbegin', row(a));
+    const finish = (cls, label, text) => {
+      const chip = $(id); if (chip) { chip.className = 'chip ' + cls; chip.textContent = label; }
+      say(text);
+    };
+    if (forceFail) {
+      coin.classList.add('stuck', 'dead'); slip.classList.add('dead');
+      tape(a, 'bad', 'Failed', id); $('rows-cf').insertAdjacentHTML('afterbegin', row(a, ['bad', 'Failed']));
+      say(a[0] + ' could not be delivered. Open the history and choose Retry.');
+    } else if (down) {
+      coin.classList.add('stuck'); slip.classList.add('stuck');
+      tape(a, 'wait', 'Retrying in 30 s', id); say(a[0] + ' is waiting: Dueflow is not answering. It will be tried again.');
+    } else {
+      const li = tape(a, 'ok', 'Delivered', id);
+      setTimeout(() => { $('cf-ring').classList.remove('pulse'); void $('cf-ring').offsetWidth; $('cf-ring').classList.add('pulse'); }, reduced.matches ? 0 : 1700);
+      setTimeout(() => $('rows-cf').insertAdjacentHTML('afterbegin', row(a, ['ok', 'Delivered'])), reduced.matches ? 0 : 1500);
+      say(a[0] + ' arrived in Dueflow.');
+    }
+    setTimeout(() => { coin.remove(); slip.remove(); }, 2600);
+  }
+
+  $('send').onclick = () => send(false);
+  $('fail').onclick = () => send(true);
+  $('down').onclick = (e) => {
+    down = !down; e.target.setAttribute('aria-pressed', down);
+    e.target.textContent = 'Dueflow is down: ' + (down ? 'on' : 'off');
+    $('pipe').classList.toggle('down', down); $('seam').classList.toggle('down', down);
+    $('cf-state').textContent = down ? 'Not answering' : 'Connected';
+    $('b-state').textContent = down ? 'Not answering' : 'What arrived';
+    say(down ? 'Dueflow is not answering.' : 'Dueflow is back.');
+  };
+  $('shield').onchange = (e) => document.body.classList.toggle('masked', e.target.checked);
+  document.body.classList.remove('masked');
+
+  const tabs = [['t-a', 'dir-a'], ['t-b', 'dir-b']];
+  tabs.forEach(([t, d]) => $(t).onclick = () => tabs.forEach(([t2, d2]) => {
+    $(t2).setAttribute('aria-selected', t2 === t); $(d2).hidden = d2 !== d;
+  }));
+  document.querySelector('.tabs').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const other = document.querySelector('.tabs button[aria-selected="false"]'); other.click(); other.focus(); }
+  });
+  send(false);
+})();
+</script>
+</body>
+</html>

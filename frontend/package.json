@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:e2e": "playwright test",
+    "test:connection": "vite build && playwright test -c playwright.connection.config.js",
     "test:visual": "node e2e/visual/run-in-docker.js",
     "check:size": "node scripts/check-size.js"
   },

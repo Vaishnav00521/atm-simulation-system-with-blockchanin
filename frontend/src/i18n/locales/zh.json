@@ -21,7 +21,8 @@
     "accountHolder": "账户持有人",
     "skip": "跳到内容",
     "home": "首页",
-    "schedulesShort": "定期"
+    "schedulesShort": "定期",
+    "connection": "连接 Dueflow"
   },
   "assistant": {
     "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额、限额、本月合计、您转账对象的用户名以及近期被拒付款的原因一起发送给 Google Gemini。请勿输入密码或个人信息。",

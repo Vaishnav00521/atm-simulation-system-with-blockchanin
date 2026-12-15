@@ -1,7 +1,7 @@
 # Integration: Demo Bank and Cashflow Platform
 
 **Status: designed and agreed on 15 December 2026. The services' side (phase 3) and the gateway, the
-one-command Compose file and the cross-service tests (phase 4) are built; the web screens are phase 5.** Where this document and the code disagree, the code wins and this document is corrected.
+one-command Compose file and the cross-service tests (phase 4) and the web screens (phase 5) are built.** Where this document and the code disagree, the code wins and this document is corrected.
 Sections marked *built* describe what exists and is tested.
 
 All money is simulated. Neither app holds anyone's real money, and nothing here connects to a real
@@ -214,6 +214,10 @@ The gateway:
 - answers `404` for `/api/v1/service/**` in any spelling it was tried in (case, `%73`, `//`, with or
   without the `/bank` or `/cashflow` prefix).
 
+- restarts with the four containers it forwards to (`depends_on` with `restart: true`). nginx looks an
+  address up once, when it starts, and a rebuilt container gets a new one: without this, rebuilding the
+  web images left the gateway sending the bank's address to Dueflow and the reverse.
+
 Not for a public server: sign-in codes are shown on screen and cookies are not marked `Secure`.
 
 ## 5. Automation
@@ -378,10 +382,13 @@ cannot hold a partial unique index).
 
 ## 8. The web app
 
-All five screens are built in the Demo Bank's web app, which already has Tailwind, Framer Motion,
-the design tokens and the privacy shield, and which already talks to one origin. The Cashflow
-Platform's own web app gets only a small **Settings** panel to enter the code and to disconnect.
-
+*(built)* All five screens are in the Demo Bank's web app, which already has Tailwind, Framer Motion,
+the design tokens and the privacy shield, and which already talks to one origin. They sit under
+`/connection` (`connect`, `status`, `live`, `cashflow`, `history`) behind a menu place called
+"Dueflow link", which is there only when the deployment has the connection switched on
+(`controls.integration` in `GET /api/config`, so a bank without it shows nothing and the path
+goes back to the dashboard). The Cashflow Platform's own web app gets only a small **Settings** panel,
+"Demo Bank link", where the owner types the code and can disconnect.
 | Screen | Shows |
 | --- | --- |
 | Connect | What will be shared, with whom, for how long, how to stop; the consent step; then the code |
@@ -390,9 +397,28 @@ Platform's own web app gets only a small **Settings** panel to enter the code an
 | Cashflow dashboard | Money in, money out, net over time, from the Cashflow Platform's own copy |
 | Event history | Table with Delivered, Retrying, Failed; a Retry button on failed ones |
 
-The privacy shield masks every amount here too. Animation never delays or hides an error or a
-balance: state is in text first. The animation set is in Phase 5; visual directions come first and
-wait for approval.
+The privacy shield masks every amount here too (the chart gives way to a line saying amounts are
+hidden). Animation never delays or hides an error or a balance: state is in text first.
+
+**Direction "The Pipeline"** (chosen from two previews in [design/integration-directions.html](design/integration-directions.html)):
+the bank and Dueflow are two rings joined by a pipe; each real event is a coin that waits at the
+bank while it is being retried, runs along the pipe on delivery, and goes dark if it failed. What
+the screen says in words (`Connected`, `Withdrawal arrived in Dueflow.`) is a polite live region, so
+the motion adds nothing a reader of the text does not get. With reduced motion there are no coins at
+all, only the words and the ring. Under 640 px the pipe runs top to bottom.
+
+Choices that follow from the rules of this repository:
+
+- Consent needs a `CHANGE_SECURITY` approval (the same authenticator-code dialog as other security
+  changes); the code is shown once, is never stored by the screen after it is gone, and "Start again"
+  ends the pending link.
+- Plain SVG draws the chart, with focusable bars, a table view for anyone who wants figures, and
+  colours checked on the dark surface. No charting or animation library was added; Framer Motion was
+  already a dependency.
+- The live feed (`useLiveUpdates`) refreshes only the connection's data when a message says
+  `type: INTEGRATION`; those messages carry no amount.
+- The text of these screens is English; the menu place is in all six languages. The five
+  non-English words for the menu place were written by the assistant and want a native speaker's check.
 
 ## 9. What can go wrong
 
@@ -422,8 +448,14 @@ The contract tests found three mismatches while they were being written, which i
 unquoted `ON`/`OFF` in the file that a YAML 1.1 reader takes for booleans, a `null` state the file did not
 allow, and a Cashflow 401 with no `title`. The first two were the file's fault, the third the code's.
 
+| Screens | `frontend/e2e/connection/` (`npm run test:connection`) | A pretend bank in a real browser, on a laptop, a phone and with reduced motion: consent then approval then a code shown once; every state of the link; coins wait, arrive and die; history filter, paging and retry of only what failed; chart, table and privacy shield; a reload shows each screen (not an invisible one); keyboard-only; no serious accessibility problems and no sideways scroll on any screen |
+| Dueflow panel | `cashflow/web/e2e/bankLink.spec.js` | The code is sent clean and in capitals, a refused code is said plainly, disconnect works |
+| Tour | `node scripts/integration-test/tour.mjs` | The whole thing in two real browsers on the running stack, as two people would do it: sign in, consent, approve, type the code in Dueflow, pay, watch the payment arrive, open each screen; saves the screenshots in [screenshots/integration/](screenshots/integration/) |
+
 Run the stack test with the stack up: `node --test scripts/integration-test/stack.test.mjs` (about two
 minutes; most of it is the first retry, after 30 seconds, and a second approval waiting for a new code).
+The tour takes about three minutes for the same reason (each sign-in and approval needs a new authenticator
+code) and needs Playwright's Chromium (`cd frontend && npx playwright install chromium`).
 
 ## 10. Not in this build
 
@@ -439,7 +471,7 @@ minutes; most of it is the first retry, after 30 seconds, and a second approval 
 | --- | --- |
 | 3 | **Built.** Migrations, outbox, dispatcher, receiver, signing, reconciliation, health, trace id, live messages; the `cashflow/` folder merged in |
 | 4 | **Built.** Contract tests against the OpenAPI file in both services; `docker-compose.integration.yml` and the gateway; `scripts/integration-test/stack.test.mjs` for the success, receiver-down, duplicate and bad-signature flows |
-| 5 | Visual directions (you choose), then the five screens and their motion |
+| 5 | **Built.** Two visual directions (you chose "The Pipeline"), the five screens and their motion, the Dueflow settings panel, browser tests, the tour |
 | 6 | The merge, one pull request, no merge by me |
 
 ## 12. Decisions made, and open
@@ -451,5 +483,6 @@ minutes; most of it is the first retry, after 30 seconds, and a second approval 
 | Two HMAC secrets, one per direction | Decided |
 | All five screens in the Demo Bank web app | Decided |
 | Where the Cashflow Platform runs in production | **Open.** The design needs only its HTTPS address and the same two secrets |
-| Dev dependencies for tests (Vitest, React Testing Library) | **Open.** Asked in Phase 5; a plain SVG chart avoids a charts library |
+| Dev dependencies for tests (Vitest, React Testing Library) | **Declined.** Plain Playwright tests only; a plain SVG chart, so no charts library either |
+| Visual direction for the screens | **Decided:** "The Pipeline" |
 | `gh` for opening the pull request | **Open.** Not installed; a prepared link is the fallback |

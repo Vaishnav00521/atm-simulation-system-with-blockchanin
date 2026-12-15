@@ -21,7 +21,8 @@
     "accountHolder": "Titular de la cuenta",
     "skip": "Ir al contenido",
     "home": "Inicio",
-    "schedulesShort": "Programados"
+    "schedulesShort": "Programados",
+    "connection": "Enlace con Dueflow"
   },
   "assistant": {
     "privacy": "Las preguntas que Lisa no puede responder sola pueden enviarse a Google Gemini, junto con su saldo, sus límites, los totales del mes, los nombres de las personas a las que envió dinero y los motivos de los rechazos recientes. No escriba contraseñas ni datos personales.",

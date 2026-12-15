@@ -21,7 +21,8 @@
     "accountHolder": "Account holder",
     "skip": "Skip to content",
     "home": "Home",
-    "schedulesShort": "Schedules"
+    "schedulesShort": "Schedules",
+    "connection": "Dueflow link"
   },
   "assistant": {
     "privacy": "Questions Lisa cannot answer herself may be sent to Google Gemini, with your balance, limits, this month's totals, the names of people you sent money to and the reasons for recent refusals. Do not type passwords or personal details.",

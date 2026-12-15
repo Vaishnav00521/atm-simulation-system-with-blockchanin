@@ -3,6 +3,7 @@ import { Client } from '@stomp/stompjs';
 import { refreshSession } from '../api/axiosClient';
 import { getSession } from '../api/session';
 import { queryClient, refreshMoney } from '../api/queries';
+import { refreshIntegration } from '../api/integration';
 
 const refetchAll = () => {
   refreshMoney();
@@ -31,8 +32,19 @@ export const useLiveUpdates = (signedIn) => {
       },
       onConnect: () => {
         setConnected(true);
-        client.subscribe('/user/queue/events', refetchAll);
+        client.subscribe('/user/queue/events', (message) => {
+          // A change to the link or its events carries no amounts; the screen asks the API what it now shows
+          let type;
+          try {
+            type = JSON.parse(message.body).type;
+          } catch {
+            type = undefined;
+          }
+          if (type === 'INTEGRATION') refreshIntegration();
+          else refetchAll();
+        });
         refetchAll(); // whatever happened while not connected
+        refreshIntegration();
       },
       // Most often an expired access token; a new one is used on the next attempt
       onStompError: () => refreshSession(),

@@ -31,6 +31,8 @@ export const useControls = () => {
     ownLimits: controls.ownLimits !== false,
     notices: controls.notices !== false,
     insights: controls.insights !== false,
+    // Opt-in: shown only when the deployment says the link to the Cashflow Platform is on
+    integration: controls.integration === true,
   };
 };
 

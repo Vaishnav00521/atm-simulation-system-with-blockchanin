@@ -152,6 +152,11 @@ class IntegrationFlowTest extends ApiTestSupport {
     // ---- consent and the code -----------------------------------------------------------------
 
     @Test
+    void theConfigTellsTheWebAppThatTheConnectionIsOn() throws Exception {
+        assertEquals("true", body(send(newUser("10"), get("/api/config"))).path("controls").path("integration").toString());
+    }
+
+    @Test
     void sharingNeedsAnApprovalAndTheScopesMustBeKnown() throws Exception {
         User user = newUser("100");
         // No approval: refused, and nothing is made

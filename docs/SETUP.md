@@ -57,7 +57,8 @@ The Demo Bank is on <http://localhost:8000>, Dueflow on <http://127.0.0.1:8001>,
 behind one gateway ([INTEGRATION.md](INTEGRATION.md#running-together-locally-built)). It uses its own
 containers and data, so the two separate set-ups above can stay as they are. The values the script adds
 are `CASHFLOW_DB_PASSWORD`, `OTP_PEPPER`, `BANK_TO_CASHFLOW_SECRET` and `CASHFLOW_TO_BANK_SECRET`, plus the
-bank's own four if they are missing. To test it: `node --test scripts/integration-test/stack.test.mjs`.
+bank's own four if they are missing. To test it: `node --test scripts/integration-test/stack.test.mjs`. To watch the whole thing in real browsers and save screenshots:
+`node scripts/integration-test/tour.mjs`. In the bank, the screens are under the menu place "Dueflow link"; in Dueflow, the code goes into Settings, "Demo Bank link".
 
 ## 2b. Run for development
 

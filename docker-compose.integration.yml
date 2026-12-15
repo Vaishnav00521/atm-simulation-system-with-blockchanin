@@ -130,11 +130,21 @@ services:
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./gateway/proxy-headers.conf:/etc/nginx/proxy-headers.conf:ro
+    # nginx looks the four addresses up once, when it starts. A rebuilt container gets a new address,
+    # so the gateway restarts with whichever one it depends on (without this, the two apps swapped places)
     depends_on:
+      bank-api:
+        condition: service_healthy
+        restart: true
+      cashflow-api:
+        condition: service_healthy
+        restart: true
       bank-web:
         condition: service_started
+        restart: true
       cashflow-web:
         condition: service_started
+        restart: true
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/"]
       interval: 5s

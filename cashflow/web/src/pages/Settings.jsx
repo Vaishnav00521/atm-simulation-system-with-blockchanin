@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { DatabaseBackup, ShieldAlert, UserRound, UsersRound } from 'lucide-react';
+import { DatabaseBackup, Landmark, ShieldAlert, UserRound, UsersRound } from 'lucide-react';
 import { api, signOut } from '../api';
-import { t } from '../i18n';
+import { date, t } from '../i18n';
 import { Errors, Field, Loading, PageHeader, Select, formValues, useAction, useLoad } from '../ui';
 import BusinessForm from './BusinessForm';
 
@@ -36,6 +36,7 @@ export default function Settings({ business, onChanged }) {
         <BusinessForm business={data} onSaved={() => { reload(); onChanged(); }} />
         <div className="stack">
           <Team base={base} />
+          <BankLink business={business.id} />
           <YourData base={base} />
         </div>
       </div>
@@ -86,6 +87,63 @@ function Team({ base }) {
         </div>
         <button disabled={busy} className="secondary">{t('add')}</button>
       </form>
+      <Errors message={error} />
+    </section>
+  );
+}
+
+/**
+ * Where the owner types the code made in the Demo Bank. The bank never sends us a person's
+ * login; this one-time code is the only thing that joins the two.
+ */
+function BankLink({ business }) {
+  const path = `/api/v1/businesses/${business}/bank-link`;
+  const { data, error: loadError, reload } = useLoad(path);
+  const { busy, error, run } = useAction();
+
+  // Not set up on this server: say nothing rather than offer a form that cannot work
+  if (!data) return loadError ? null : <Loading rows={2} />;
+
+  const connect = (event) => {
+    event.preventDefault();
+    const form = event.target;
+    run(async () => {
+      await api(path, { method: 'POST', body: { code: String(new FormData(form).get('code')).trim().toUpperCase() } });
+      form.reset();
+      reload();
+    });
+  };
+  const disconnect = () => run(async () => {
+    await api(path, { method: 'DELETE' });
+    reload();
+  });
+
+  return (
+    <section className="card" aria-labelledby="bank-link-title">
+      <div className="card-head">
+        <h2 id="bank-link-title">{t('bankLink')}</h2>
+        <span className="icon-badge" aria-hidden="true"><Landmark /></span>
+      </div>
+      {data.linked ? (
+        <>
+          <p><span className="badge PAID">{t('bankLinked')}</span></p>
+          <p className="muted">
+            {t('bankLinkedText')}
+            {data.lastEventAt ? ` ${t('bankLastPayment')} ${date(data.lastEventAt)}.` : ` ${t('bankNoPayment')}`}
+          </p>
+          <button type="button" className="secondary" disabled={busy} onClick={disconnect}>{t('bankDisconnect')}</button>
+        </>
+      ) : (
+        <form onSubmit={connect}>
+          <p className="muted">{t('bankLinkText')}</p>
+          <Field
+            label={t('bankCode')} name="code" required minLength={8} maxLength={8}
+            autoComplete="off" autoCapitalize="characters" spellCheck="false"
+            hint={t('bankCodeHint')}
+          />
+          <button disabled={busy}>{t('bankConnect')}</button>
+        </form>
+      )}
       <Errors message={error} />
     </section>
   );

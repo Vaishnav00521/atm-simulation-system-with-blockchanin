@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import {
-  Bell, CalendarClock, ChevronsLeft, ChevronsRight, ClipboardList, Eye, EyeOff, LayoutDashboard,
+  Bell, CalendarClock, ChevronsLeft, ChevronsRight, ClipboardList, Eye, EyeOff, LayoutDashboard, Link2,
   LogOut, Menu, Settings as SettingsIcon, X,
 } from 'lucide-react';
 import { motion, MotionConfig } from 'framer-motion';
@@ -28,6 +28,12 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Settings = lazy(() => import('./pages/Settings'));
 const AccountActivity = lazy(() => import('./pages/AccountActivity'));
 const Alerts = lazy(() => import('./pages/Alerts'));
+const Connection = lazy(() => import('./pages/Connection'));
+const ConnectScreen = lazy(() => import('./pages/connection/ConnectScreen'));
+const StatusScreen = lazy(() => import('./pages/connection/StatusScreen'));
+const LiveFlowScreen = lazy(() => import('./pages/connection/LiveFlowScreen'));
+const CashflowScreen = lazy(() => import('./pages/connection/CashflowScreen'));
+const HistoryScreen = lazy(() => import('./pages/connection/HistoryScreen'));
 const ScheduledTransactions = lazy(() => import('./pages/ScheduledTransactions'));
 const LisaAI = lazy(() => import('./components/assistant/LisaAI'));
 
@@ -57,9 +63,14 @@ const usePlaces = () => {
     { path: '/schedules', icon: CalendarClock, label: t('nav.schedules'), short: t('nav.schedulesShort') },
     { path: '/activity', icon: ClipboardList, label: t('nav.activity') },
     { path: '/alerts', icon: Bell, label: t('nav.alerts'), badge: unseen },
+    // Only where the deployment has the link to Dueflow switched on
+    ...(controls.integration ? [{ path: '/connection', icon: Link2, label: t('nav.connection') }] : []),
     { path: '/settings', icon: SettingsIcon, label: t('nav.settings') },
   ];
 };
+
+/** A place is current on its own path and on every path under it (the connection has five screens). */
+const isHere = (pathname, path) => pathname === path || pathname.startsWith(`${path}/`);
 
 const Count = ({ value }) => (value > 0
   ? <span className="ml-auto min-w-5 rounded-full bg-ochre px-1.5 py-0.5 text-center text-[11px] font-bold leading-4 text-gold-ink" aria-label={`${value} not yet seen`}>{value}</span>
@@ -99,7 +110,7 @@ const Rail = () => {
       <div className="hide-scrollbar flex-1 overflow-y-auto px-3">
         <ul className="space-y-1">
           {places.map(({ path, icon: Icon, label, badge }) => {
-            const active = location.pathname === path;
+            const active = isHere(location.pathname, path);
             return (
               <li key={path}>
                 <Link
@@ -180,7 +191,7 @@ const PrivacyToggle = () => {
 const TopBar = () => {
   const location = useLocation();
   const places = usePlaces();
-  const title = places.find((place) => place.path === location.pathname)?.label ?? '';
+  const title = places.find((place) => isHere(location.pathname, place.path))?.label ?? '';
   return (
     <header className="relative z-20 flex items-center justify-between gap-3 border-b border-line bg-noir/40 px-4 py-3 backdrop-blur-md sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
@@ -204,7 +215,7 @@ const BottomBar = () => {
   const places = usePlaces();
   const [open, setOpen] = useState(false);
   const inBar = places.filter((place) => ['/dashboard', '/schedules', '/alerts'].includes(place.path));
-  const inSheet = places.filter((place) => ['/activity', '/settings'].includes(place.path));
+  const inSheet = places.filter((place) => ['/activity', '/connection', '/settings'].includes(place.path));
   const close = () => setOpen(false);
 
   return (
@@ -225,8 +236,8 @@ const BottomBar = () => {
         <ul className="space-y-1">
           {inSheet.map(({ path, icon: Icon, label }) => (
             <li key={path}>
-              <Link to={path} onClick={close} aria-current={location.pathname === path ? 'page' : undefined} className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-base ${location.pathname === path ? 'bg-gold/10 text-ivory' : 'text-ivory-2'}`}>
-                <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={location.pathname === path ? 'text-gold' : ''} /> {label}
+              <Link to={path} onClick={close} aria-current={isHere(location.pathname, path) ? 'page' : undefined} className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-base ${isHere(location.pathname, path) ? 'bg-gold/10 text-ivory' : 'text-ivory-2'}`}>
+                <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={isHere(location.pathname, path) ? 'text-gold' : ''} /> {label}
               </Link>
             </li>
           ))}
@@ -285,7 +296,8 @@ const Shell = () => {
         {framed && <TopBar />}
         <main id="content" className={`custom-scrollbar relative flex-1 overflow-y-auto ${framed ? 'pb-24 lg:pb-0' : ''}`}>
           <Suspense fallback={<Spinner />}>
-            <PageTransition key={location.pathname} className="min-h-full">
+            {/* Keyed by the first part of the path, so moving between a place's own screens does not start it over */}
+            <PageTransition key={location.pathname.split('/')[1]} className="min-h-full">
               <Routes location={location}>
                 <Route path="/login" element={<Login />} />
                 <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
@@ -293,6 +305,13 @@ const Shell = () => {
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/activity" element={<ProtectedRoute><AccountActivity /></ProtectedRoute>} />
                 <Route path="/alerts" element={<ProtectedRoute><Alerts /></ProtectedRoute>} />
+                <Route path="/connection" element={<ProtectedRoute><Connection /></ProtectedRoute>}>
+                  <Route path="connect" element={<ConnectScreen />} />
+                  <Route path="status" element={<StatusScreen />} />
+                  <Route path="live" element={<LiveFlowScreen />} />
+                  <Route path="cashflow" element={<CashflowScreen />} />
+                  <Route path="history" element={<HistoryScreen />} />
+                </Route>
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
             </PageTransition>

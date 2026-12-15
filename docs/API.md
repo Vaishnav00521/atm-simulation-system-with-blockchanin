@@ -52,7 +52,7 @@ Errors are `application/problem+json`:
 | Method and path | Access | Returns |
 | --- | --- | --- |
 | `GET /` | public | `{status, message, environment}` |
-| `GET /api/config` | public | `{currency, demoBalances, demoDeposits, controls: {freeze, ownLimits, notices, insights}}`; `false` means the feature is switched off |
+| `GET /api/config` | public | `{currency, demoBalances, demoDeposits, controls: {freeze, ownLimits, notices, insights, integration}}`; `false` means the feature is switched off. `integration` is the link to the Cashflow Platform, off unless set up |
 
 ## Sign-up and sign-in
 

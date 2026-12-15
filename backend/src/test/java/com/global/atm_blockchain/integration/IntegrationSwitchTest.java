@@ -47,6 +47,11 @@ class IntegrationSwitchTest extends ApiTestSupport {
     }
 
     @Test
+    void theConfigTellsTheWebAppThatTheConnectionIsOff() throws Exception {
+        assertEquals("false", body(send(newUser("10"), get("/api/config"))).path("controls").path("integration").toString());
+    }
+
+    @Test
     void healthSaysOffWithoutGivingAnythingAway() throws Exception {
         MockHttpServletResponse response = mvc.perform(get("/api/v1/health")).andReturn().getResponse();
         assertEquals(200, response.getStatus());
