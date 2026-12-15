@@ -1,4 +1,3 @@
-HELP.md
 target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
@@ -34,3 +33,17 @@ build/
 node_modules/
 
 .vercel
+
+### Ledger checkpoints written while running locally ###
+/data/
+/backend/data/
+
+
+### Database backups ###
+/backups/
+
+### Local secrets ###
+.env
+.env.*
+!.env.example
+

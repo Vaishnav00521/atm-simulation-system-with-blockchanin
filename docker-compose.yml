@@ -1,37 +1,96 @@
-version: '3.8'
+# The whole application on this machine: PostgreSQL, the API and the frontend.
+#   cp .env.example .env     (then set DB_OWNER_PASSWORD, DB_PASSWORD, JWT_SECRET and VAULT_AES_KEY)
+#   docker compose up --build
+# Open http://localhost:5173. Everything is bound to this machine only.
+# For development, "docker compose up -d db" starts only the database.
+
+# Its own project name, so that it leaves containers from earlier set-ups of this folder alone
+name: global-atm
 
 services:
-  # 1. The Database Container
-  mysql-db:
-    image: mysql:8.0
-    container_name: atm-mysql
+  db:
+    image: postgres:17-alpine
     environment:
-      MYSQL_DATABASE: atm_blockchain
-      MYSQL_ROOT_PASSWORD: YOUR_MYSQL_PASSWORD
+      POSTGRES_DB: atm
+      # Owns the tables and runs the migrations. The API signs in as atm_app, which
+      # backend/db/init creates and which cannot change the ledger.
+      POSTGRES_USER: atm_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${DB_SHARED_BUFFERS:-512MB}"]
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      # Run only when the database is first created
+      - ./backend/db/init:/docker-entrypoint-initdb.d:ro
     ports:
-      # We map this to 3307 on your laptop so it doesn't conflict with your local MySQL
-      - "3307:3306"
-    networks:
-      - atm-network
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      # Over TCP, which is only open once initialisation has finished
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "atm_owner", "-d", "atm"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
-  # 2. Your Spring Boot Container
-  atm-backend:
-    image: global-atm-backend:latest
-    container_name: atm-backend-server
+  backend:
+    build: ./backend
+    ulimits:
+      nofile: 131072
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8081:8081"
+    volumes:
+      # The latest hash of the ledger, kept apart from the database
+      - ledger-checkpoints:/var/lib/atm
+    environment:
+      # prod: Flyway migrates the database, and startup fails if a secret is missing.
+      # demo: new accounts get play money.
+      SPRING_PROFILES_ACTIVE: prod,demo
+      # Another name only to run on a restored copy (docs/BACKUP_AND_RESTORE.md)
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-atm}
+      DB_USER: atm_app
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_OWNER_USER: atm_owner
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      VAULT_AES_KEY: ${VAULT_AES_KEY:?set VAULT_AES_KEY in .env}
+      VAULT_KEY_VERSION: ${VAULT_KEY_VERSION:-1}
+      # Only while changing the key
+      VAULT_AES_KEY_PREVIOUS: ${VAULT_AES_KEY_PREVIOUS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      APP_CURRENCY: ${APP_CURRENCY:-INR}
+      CONTROLS_FREEZE: ${CONTROLS_FREEZE:-true}
+      CONTROLS_OWN_LIMITS: ${CONTROLS_OWN_LIMITS:-true}
+      CONTROLS_NOTICES: ${CONTROLS_NOTICES:-true}
+      CONTROLS_INSIGHTS: ${CONTROLS_INSIGHTS:-true}
+      CONTROLS_LISA_EXPLAINS: ${CONTROLS_LISA_EXPLAINS:-true}
+      DEMO_OPENING_BALANCE: ${DEMO_OPENING_BALANCE:-100000.00}
+      DAILY_WITHDRAWAL_LIMIT: ${DAILY_WITHDRAWAL_LIMIT:-50000.00}
+      WEEKLY_WITHDRAWAL_LIMIT: ${WEEKLY_WITHDRAWAL_LIMIT:-200000.00}
+      FRAUD_LARGE_AMOUNT: ${FRAUD_LARGE_AMOUNT:-25000.00}
+      MAX_CONNECTIONS: ${MAX_CONNECTIONS:-70000}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-40}
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      # Plain HTTP on one machine
+      APP_AUTH_COOKIE_SECURE: "false"
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_ORIGINS: http://localhost:5173
     depends_on:
-      - mysql-db
-    environment:
-      # Notice how the URL points directly to 'mysql-db' instead of localhost!
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/atm_blockchain?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
-      - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=Vaish@005210
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - SPRING_PROFILES_ACTIVE=mysql
-    networks:
-      - atm-network
+      db:
+        condition: service_healthy
 
-networks:
-  atm-network:
-    driver: bridge
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_CASHFLOW_URL: ${VITE_CASHFLOW_URL:-}
+    ports:
+      - "127.0.0.1:5173:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pg-data:
+  ledger-checkpoints:

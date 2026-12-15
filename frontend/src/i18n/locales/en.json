@@ -1,0 +1,48 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "schedules": "Scheduled Payments",
+    "activity": "Account Activity",
+    "alerts": "Alerts",
+    "settings": "Settings",
+    "signOut": "Sign out",
+    "menu": "Main Menu",
+    "language": "Language",
+    "more": "Menu",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu",
+    "hideAmounts": "Hide amounts",
+    "showAmounts": "Show amounts",
+    "live": "Live",
+    "connecting": "Connecting",
+    "demoBank": "Demo bank",
+    "accountHolder": "Account holder",
+    "skip": "Skip to content",
+    "home": "Home",
+    "schedulesShort": "Schedules",
+    "connection": "Dueflow link"
+  },
+  "assistant": {
+    "privacy": "Questions Lisa cannot answer herself may be sent to Google Gemini, with your balance, limits, this month's totals, the names of people you sent money to and the reasons for recent refusals. Do not type passwords or personal details.",
+    "open": "Ask Lisa",
+    "role": "Banking assistant",
+    "welcome": "Hello, I am Lisa. Ask about your balance, transactions, limits or this month. I can only read: to move money, use Move money on the Dashboard.",
+    "placeholder": "Type a message…",
+    "send": "Send",
+    "close": "Close",
+    "voice": "Voice input",
+    "stopVoice": "Stop listening",
+    "thinking": "Thinking…",
+    "askBalance": "My balance",
+    "askHistory": "My transactions",
+    "readOnly": "Read-only: Lisa cannot move money.",
+    "askLimit": "My limit",
+    "askMonth": "This month"
+  },
+  "businessApp": {
+    "title": "For businesses: get paid on time",
+    "note": "Opens a separate app with its own sign-in."
+  }
+}

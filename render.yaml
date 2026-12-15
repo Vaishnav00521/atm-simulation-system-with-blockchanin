@@ -1,0 +1,55 @@
+# Render blueprint for the API. Values marked sync: false are entered in the dashboard
+# and never stored here. The frontend is deployed by Vercel (see vercel.json).
+# No plan is named, so check which one Render picks before creating a new service.
+services:
+  - type: web
+    name: global-atm-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /
+    # Keep it to one instance: rate limits and pending challenges are held in memory
+    envVars:
+      # demo: play money and free deposits. Without it nobody can fund an account.
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod,demo
+      # PostgreSQL. Run backend/db/init/01-app-user.sql once, as the owner, before the first start.
+      # DB_URL looks like jdbc:postgresql://<host>/<database>?sslmode=verify-full
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        value: atm_app
+      - key: DB_PASSWORD
+        sync: false
+      # The owner: used only by the migrations
+      - key: DB_OWNER_USER
+        sync: false
+      - key: DB_OWNER_PASSWORD
+        sync: false
+      # Secrets. VAULT_AES_KEY is Base64 of 32 bytes: openssl rand -base64 32
+      - key: JWT_SECRET
+        sync: false
+      - key: VAULT_AES_KEY
+        sync: false
+      # Raise it when the key changes; the old key then goes in VAULT_AES_KEY_PREVIOUS
+      - key: VAULT_KEY_VERSION
+        value: "1"
+      - key: VAULT_AES_KEY_PREVIOUS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      # The same value as in the web host's settings: its /api rewrite proves itself with it
+      - key: PROXY_SECRET
+        sync: false
+      # The administrator's username. Register that account first, then set this
+      - key: ADMIN_USERNAME
+        sync: false
+      # The frontend's address, for CORS, cookies and passkeys
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: WEBAUTHN_RP_ID
+        sync: false
+      - key: WEBAUTHN_ORIGINS
+        sync: false

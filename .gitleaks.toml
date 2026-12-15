@@ -1,0 +1,18 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dummy encryption key used by the tests"
+regexTarget = "secret"
+regexes = ['''^0123456789abcdef0123456789abcdef$''', '''^fedcba9876543210fedcba9876543210$''']
+
+[[allowlists]]
+description = "Made-up signing keys used by the connection tests (decode to plain words such as 'bank-to-cashflow-test-secret-001')"
+regexTarget = "secret"
+regexes = [
+  '''^MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=$''',
+  '''^YmFuay10by1jYXNoZmxvdy10ZXN0LXNlY3JldC0wMDE=$''',
+  '''^YmFuay10by1jYXNoZmxvdy1vbGQtc2VjcmV0LS0wMDE=$''',
+  '''^Y2FzaGZsb3ctdG8tYmFuay10ZXN0LXNlY3JldC0wMDE=$''',
+  '''^Y2FzaGZsb3ctdG8tYmFuay1vbGQtc2VjcmV0LS0tLTAwMQ==$''',
+]

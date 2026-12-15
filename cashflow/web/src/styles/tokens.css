@@ -1,0 +1,80 @@
+/*
+ * Ivory Emerald: the design tokens of Dueflow. Colours, type, shapes, depth and motion live here
+ * as CSS variables; every other style file uses these names. See docs/DESIGN.md.
+ */
+
+/* Self-hosted fonts. Each file covers one script (unicode-range), so an English page downloads
+   only the Latin files and a Hindi page adds Devanagari. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/fraunces/wght.css';
+@import '@fontsource-variable/noto-sans-devanagari/wght.css';
+@import '@fontsource-variable/noto-serif-devanagari/wght.css';
+
+/* The rupee sign. Inter and Fraunces keep it in their large "latin-ext" files, which every page
+   would then download; this 14 KB Noto file has it too. First in both stacks, for that one
+   character only. */
+@font-face {
+  font-family: 'Rupee';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+20B9;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f7f3ea;
+  --surface: #ffffff;
+  --paper: #fbf8f1;
+  --line: #e6dfd0;
+  --line-strong: #d6cdb9;
+
+  /* Text: each passes WCAG AA on --bg and --surface */
+  --ink: #1b201c;
+  --muted: #5a625b;
+
+  /* Accent and meaning */
+  --emerald: #0c5c45;
+  --emerald-2: #11704f;
+  --emerald-tint: #e2eee8;
+  --chart: #1f8a66; /* bars: a lighter emerald that reads as colour, not as black */
+  --brass: #87651f; /* small accent text */
+  --brass-light: #b08a3e; /* lines, icons and large numbers only */
+  --carmine: #b42318;
+  --carmine-tint: #fbeae8;
+  --amber: #8a5300;
+  --amber-tint: #fbf0dc;
+
+  /* Type */
+  --font-ui: 'Rupee', 'Inter Variable', 'Noto Sans Devanagari Variable', system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+  --font-display: 'Rupee', 'Fraunces Variable', 'Noto Serif Devanagari Variable', Georgia, serif;
+
+  /* Shapes */
+  --r-input: 10px;
+  --r-card: 16px;
+  --r-dialog: 24px;
+
+  /* Depth: one light from the top left; each level is a shadow pair and a top highlight */
+  --e1: 0 1px 2px rgba(60, 48, 20, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --e2: 0 2px 4px rgba(60, 48, 20, 0.05), 0 18px 40px rgba(60, 48, 20, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --e3: 0 4px 10px rgba(60, 48, 20, 0.07), 0 28px 60px rgba(60, 48, 20, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --e4: 0 8px 18px rgba(60, 48, 20, 0.09), 0 40px 90px rgba(60, 48, 20, 0.16);
+  --glow-emerald: 0 8px 20px rgba(12, 92, 69, 0.28);
+
+  /* Motion */
+  --instant: 90ms;
+  --quick: 160ms;
+  --base: 240ms;
+  --slow: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Layout */
+  --page: 1080px;
+  --bar-h: 64px;
+}

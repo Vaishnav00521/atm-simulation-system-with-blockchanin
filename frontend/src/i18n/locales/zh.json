@@ -1,0 +1,48 @@
+{
+  "nav": {
+    "dashboard": "首页",
+    "schedules": "定期付款",
+    "activity": "账户动态",
+    "alerts": "提醒",
+    "settings": "设置",
+    "signOut": "退出登录",
+    "menu": "主菜单",
+    "language": "语言",
+    "more": "菜单",
+    "openMenu": "打开菜单",
+    "closeMenu": "关闭菜单",
+    "collapse": "收起菜单",
+    "expand": "展开菜单",
+    "hideAmounts": "隐藏金额",
+    "showAmounts": "显示金额",
+    "live": "实时",
+    "connecting": "正在连接",
+    "demoBank": "演示银行",
+    "accountHolder": "账户持有人",
+    "skip": "跳到内容",
+    "home": "首页",
+    "schedulesShort": "定期",
+    "connection": "连接 Dueflow"
+  },
+  "assistant": {
+    "privacy": "Lisa 无法自行回答的问题，可能会连同您的余额、限额、本月合计、您转账对象的用户名以及近期被拒付款的原因一起发送给 Google Gemini。请勿输入密码或个人信息。",
+    "open": "咨询 Lisa",
+    "role": "银行助手",
+    "welcome": "您好，我是 Lisa。您可以询问余额、交易记录、限额或本月情况。我只能查询：如需转动资金，请使用控制面板中的“Move money”。",
+    "placeholder": "输入消息…",
+    "send": "发送",
+    "close": "关闭",
+    "voice": "语音输入",
+    "stopVoice": "停止聆听",
+    "thinking": "思考中…",
+    "askBalance": "余额",
+    "askHistory": "交易记录",
+    "readOnly": "只读：Lisa 无法转移资金。",
+    "askLimit": "我的限额",
+    "askMonth": "本月"
+  },
+  "businessApp": {
+    "title": "企业用户：按时收款",
+    "note": "将打开另一个应用，需单独登录。"
+  }
+}

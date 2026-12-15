@@ -1,0 +1,120 @@
+/* The interview page: one long scroll of cards, readable on a phone during a conversation. */
+
+.interviews { max-width: 1080px; margin: 0 auto; padding: 1.5rem 1.1rem 5rem; }
+
+.i-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.i-header h1 { font-size: clamp(1.9rem, 1.4rem + 2vw, 2.8rem); margin-bottom: 0.25rem; }
+
+.ring { position: relative; width: 64px; height: 64px; flex: none; }
+.ring svg { transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 6; }
+.ring .ring-track { stroke: #ece6d8; }
+.ring .ring-fill { stroke: var(--emerald); stroke-linecap: round; transition: stroke-dashoffset var(--slow) var(--ease-out); }
+.ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+.ring-text small { font-weight: 500; color: var(--muted); font-size: 0.7rem; }
+
+.i-controls { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
+.i-controls .keys { margin-left: auto; }
+.inline-select { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 600; }
+.inline-select select { margin: 0; width: auto; min-height: 44px; }
+
+/* Sticky tabs that follow the scroll, with a thin emerald-to-brass bar showing how far down */
+.i-tabs {
+  position: sticky; top: 0; z-index: 20; margin: 0 -1.1rem 1.5rem; padding: 0.5rem 1.1rem 0;
+  background: rgba(247, 243, 234, 0.94); border-bottom: 1px solid var(--line);
+}
+.i-tabs-inner { display: flex; gap: 0.25rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 0.5rem; }
+.i-tabs a {
+  flex: none; padding: 0.45rem 0.85rem; border-radius: 999px; font-weight: 600; font-size: 0.92rem;
+  color: var(--muted); text-decoration: none; min-height: 40px; display: inline-flex; align-items: center;
+}
+.i-tabs a:hover { color: var(--ink); background: rgba(12, 92, 69, 0.06); }
+.i-tabs a[aria-current='true'] { color: #fff; background: var(--emerald); }
+.i-read {
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
+  background: linear-gradient(90deg, var(--emerald), var(--brass-light));
+  transform: scaleX(var(--read, 0)); transform-origin: left;
+}
+
+.i-main { overflow-x: clip; }
+.i-intro { font-size: 1.05rem; max-width: 46rem; }
+.i-section { scroll-margin-top: 5rem; padding-bottom: 1.5rem; }
+.i-section > h2 { font-size: 1.6rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1.5rem 0 1rem; }
+.time-chip {
+  font-family: var(--font-ui); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em;
+  color: var(--brass); background: #f5ecd8; border-radius: 999px; padding: 0.15rem 0.6rem;
+}
+.q-group { display: flex; align-items: center; gap: 0.6rem; margin: 1.5rem 0 0.75rem; font-size: 1.15rem; }
+
+/* Rules, lists and tables may sit two to a row on wide screens; questions stay in one column */
+@media (min-width: 900px) {
+  .i-section.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; align-items: start; }
+  .i-section.rules > h2 { grid-column: 1 / -1; }
+}
+.rule-card {
+  display: grid; grid-template-columns: auto 1fr; gap: 0.85rem; align-items: start;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 1rem 1.1rem;
+  box-shadow: var(--e1); margin-bottom: 1rem;
+}
+.rule-card p { margin: 0; }
+.rule-number { font-family: var(--font-display); font-size: 1.5rem; font-weight: 600; color: var(--brass-light); line-height: 1; width: 1.6rem; }
+
+.chip-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chip-list li { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0.55rem 0.85rem; box-shadow: var(--e1); }
+
+.kv-cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); margin-bottom: 1rem; }
+.kv-card { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 0.9rem 1rem; box-shadow: var(--e1); }
+.kv-card > div + div { border-top: 1px solid var(--line); margin-top: 0.5rem; padding-top: 0.5rem; }
+.kv-card dt { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.kv-card dd { margin: 0.15rem 0 0; }
+
+.record { display: grid; gap: 0.25rem 1rem; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+.record-row { margin-bottom: 0.6rem; }
+.record-row span { display: block; font-size: 0.92rem; }
+
+/* The question card: a large brass number, the question, the hint */
+.q-card {
+  position: relative; display: grid; grid-template-columns: 3.2rem 1fr; gap: 0.75rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 1.15rem 1.2rem; margin-bottom: 0.9rem; box-shadow: var(--e1); max-width: 46rem;
+  scroll-margin: 40vh 0;
+  transition: transform var(--base) var(--ease-out), box-shadow var(--base) var(--ease-out), border-color var(--base);
+}
+.q-card:focus-visible { outline: 2px solid var(--emerald); outline-offset: 3px; }
+.q-card.centre { transform: translateY(-2px); box-shadow: var(--e3); }
+.q-card.reveal.in.centre { transform: translateY(-2px); }
+.q-card.asked { border-color: #bcd8c9; background: #fbfdfb; }
+.q-number { font-family: var(--font-display); font-size: 2.1rem; font-weight: 600; line-height: 1; color: var(--brass-light); font-variant-numeric: tabular-nums; }
+.q-card.asked .q-number { color: var(--emerald); }
+.q-text { font-size: 1.18rem; line-height: 1.45; margin: 0 0 0.4rem; }
+.q-bullets { margin: 0.3rem 0 0.5rem; padding-left: 1.2rem; }
+.q-hint { color: var(--muted); font-style: italic; margin: 0.2rem 0 0.4rem; }
+.q-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.6rem; }
+.asked-toggle { min-height: 40px; padding: 0.35rem 0.9rem; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1px solid var(--line-strong); box-shadow: none; font-size: 0.9rem; }
+.asked-toggle.on { background: var(--emerald); color: #fff; border-color: var(--emerald); box-shadow: var(--glow-emerald); }
+.asked-toggle.on svg { animation: tick-in var(--base) var(--ease-out) both; }
+.q-actions .link { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; min-height: 40px; }
+.q-actions .link svg { width: 17px; height: 17px; }
+.q-notes { margin: 0.75rem 0 0; font-size: 0.9rem; }
+.q-notes textarea { resize: vertical; font-size: 16px; /* under 16 px, iPhones zoom in on focus */ }
+.print-only { display: none; }
+
+/* Interview mode: only the chosen interview's questions, in larger type */
+.interviews.mode .q-text { font-size: 1.4rem; }
+.interviews.mode .q-number { font-size: 2.6rem; }
+.interviews.mode .q-card { max-width: none; }
+
+@media (max-width: 600px) {
+  .i-controls .keys { display: none; }
+  .q-card { grid-template-columns: 2.2rem 1fr; padding: 1rem; }
+  .q-number { font-size: 1.6rem; }
+}
+
+@media print {
+  .no-print, .q-notes { display: none !important; }
+  .print-only { display: block; }
+  .interviews { padding: 0; }
+  .q-card, .rule-card, .kv-card, .chip-list li { box-shadow: none !important; border: none !important; padding: 0.2rem 0 !important; transform: none !important; }
+  .reveal { opacity: 1 !important; transform: none !important; }
+  .ring { display: none; }
+}
