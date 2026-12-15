@@ -128,8 +128,22 @@ service.
 
 ## Continuous integration
 
-[ci.yml](../.github/workflows/ci.yml) runs on pull requests and pushes to `main`: API tests, web
-lint, build and size budgets, browser tests and a secret scan.
+[ci.yml](../.github/workflows/ci.yml) runs on pull requests and pushes to `main`. One workflow covers
+both apps, and every job runs every time (a path filter that skips a job leaves a required check
+waiting for ever):
+
+| Job | Runs |
+| --- | --- |
+| Backend | `./mvnw verify` in `backend/` (includes the integration and contract tests) |
+| Frontend | lint, build and the size budget |
+| Browser tests (bank) | the Playwright suite, then `npm run test:connection` |
+| Dueflow API / web / images | `./mvnw verify` in `cashflow/`; its lint, build, size budget and browser tests; both Docker images build |
+| Both apps together | `docker-compose.integration.yml` up, then `scripts/integration-test/stack.test.mjs` |
+| Secret scan | gitleaks over the checked-out files |
+
+Not in CI: the visual screenshot tests (`npm run test:visual`) and the real-browser tour
+(`scripts/integration-test/tour.mjs`), which both need a Linux image or a long wait for fresh
+authenticator codes.
 
 ## Not covered
 
